@@ -1,0 +1,150 @@
+# dipbot
+
+A small, autonomous paper-trading bot. It watches a hand-picked list of US tech
+stocks and fades moves that look like overreactions, scaling in as they deepen:
+
+> If a name on the list drops one step on the day and there is no clear bad
+> news behind it, buy a first slice. Add a bigger slice at two steps, three,
+> four. Take profit when the price claws back part of the average discount.
+> Give up one step past the last slice. Spikes are shorted the same way.
+> Always be flat before the close.
+
+No algorithms, no indicators. The judgement is in the watchlist; the bot just
+does the mechanical part without panicking.
+
+## Layout
+
+| file | what it is |
+|---|---|
+| `watchlist.py` | the tickers you trust, each with its own step size. Edit freely. |
+| `config.py` | every number: budget per name, slice fractions, take profit, stop, timings, shorts on/off, news keywords |
+| `strategy.py` | the rule itself, as a few tiny pure functions |
+| `news.py` | keyword news filter (bad news blocks longs, good news blocks shorts), plus a stub for asking Claude |
+| `earnings.py` | earnings blackout: a name is left alone on its report day and the day after (dates from Yahoo, refreshed daily) |
+| `broker.py` | Alpaca wrapper. Reads positions back from Alpaca so restarts are safe |
+| `main.py` | the loop |
+| `test_strategy.py` | sanity tests |
+
+## The rule in numbers
+
+Moves are measured **in excess of the index** (`MARKET_SYMBOL`, QQQ by
+default). A stock down 3% on a day QQQ is down 3% has moved 0 steps: that is
+the market, not an overreaction. The ladder and the stop count excess steps;
+the stop also fires on the raw move so a market-wide crash still gets cut.
+Take profit is on the position's own P&L and stays absolute.
+
+Money: each name may use at most `BUDGET_FRACTION_OF_EQUITY` of the account
+(5% by default, so $5,000 on a $100k paper account). That budget is split into
+slices `TRANCHE_FRACTIONS = [0.15, 0.25, 0.30, 0.30]`, bought at 1, 2, 3 and 4
+steps down. Later slices are bigger because the price is better.
+
+Example, Apple with a 1.5% step, $5,000 budget:
+
+| day move | action | money in |
+|---|---|---|
+| -1.5% | buy slice 1 | $750 |
+| -2.5% | hold, between levels | $750 |
+| -3.5% | buy slice 2 | $2,000 |
+| -4.5% | buy slice 3 | $3,500 |
+| -6.0% | buy slice 4, fully in | $5,000 |
+| -7.5% | stop loss, one step past the ladder | out |
+
+Take profit: when the price recovers `TAKE_PROFIT_FRACTION` (30%) of the gap
+between the average entry and yesterday's close, with a 0.6% floor. If the
+average entry sits 4% below the close, the target is +1.2% on the whole
+position. Shorts are the mirror image on the way up.
+
+Everything is recomputed from Alpaca's own numbers each scan (position average
+entry, yesterday's close, today's order history), so restarts lose nothing.
+
+## Run locally
+
+```bash
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env                                 # paste your Alpaca PAPER keys in
+python test_strategy.py                              # should print "all good"
+python main.py --once --dry-run                      # one scan, no orders
+python main.py --dry-run                             # loop, no orders
+python main.py                                       # loop, paper orders
+```
+
+Get the keys at app.alpaca.markets: flip the toggle to **Paper**, then
+"API Keys" on the right. The code hardcodes `paper=True`, so live keys would be
+rejected anyway.
+
+Everything the bot does goes to the console and to `trades.log`.
+
+## How a day looks
+
+- Market closed: sleeps, wakes every 30 min to check.
+- 9:30 to 9:35 ET: waits, opening prices are noise.
+- Every 60 s after that: checks open positions for take profit / stop, then
+  checks each name's day move against its ladder and adds a slice if the price
+  has crossed a level it has not bought yet (one slice per scan).
+- Before the first slice: skips the name if it is in its earnings blackout
+  (report day and the day after), then pulls the last 12 h of headlines from
+  Alpaca's news feed; if a keyword explains the move, that name is left alone
+  for the day.
+- 3:50 pm ET: closes everything, sleeps past the bell.
+
+Once a name has been exited (profit or stop) it is not re-entered that day
+(configurable). Max open names is capped.
+
+## Push to GitHub
+
+```bash
+git init
+git add .
+git commit -m "dipbot foundation"
+gh repo create dipbot --private --source=. --push    # or create it on github.com and git remote add origin ...
+```
+
+`.env` and `trades.log` are gitignored. Never commit keys.
+
+## Deploy on Railway
+
+1. Railway dashboard, **New Project**, **Deploy from GitHub repo**, pick `dipbot`.
+   It detects the Dockerfile automatically.
+2. In the service, **Variables**, add `ALPACA_API_KEY` and `ALPACA_SECRET_KEY`
+   (and `ANTHROPIC_API_KEY` later if you turn on the Claude news check).
+3. **Settings**: this is a worker, not a web app, so there is no port to expose.
+   If Railway offers to generate a domain, skip it.
+4. Deploy. Watch **Logs**; you should see "Started. Watching 20 names".
+
+Every push to `main` redeploys. The process restarts on deploy but reads
+positions and today's fills back from Alpaca on startup, so nothing is lost.
+Railway's filesystem is wiped on each deploy, so `trades.log` does not
+survive there: use Railway's log viewer or Alpaca's order history for results.
+
+Cost: a worker that mostly sleeps lands around $1 to $3 a month.
+
+## Tuning
+
+Sensible first experiments:
+
+- Step sizes in `watchlist.py`: if a name hits slice 1 every day, raise it; if
+  it never fires, lower it or accept that it is a calm stock.
+- `TRANCHE_FRACTIONS`: more levels means slower, deeper averaging; front-load
+  it (e.g. `[0.4, 0.3, 0.3]`) if you want more money in early.
+- `TAKE_PROFIT_FRACTION` vs `STOP_STEPS_BEYOND_LADDER`: the stop is wide by
+  design (a full ladder plus a step), so the wins need to be frequent. Watch
+  the win rate in `trades.log` before touching either.
+- `SHORTS_ENABLED`: turn off if the short side keeps losing; spikes on no news
+  in AI names can keep going longer than dips do.
+- Keyword lists: add whatever you see slipping through in the logs.
+- `MARKET_SYMBOL = None` to go back to raw day moves (not recommended).
+- `EARNINGS_MANUAL` in `config.py` if Yahoo has a date wrong; the log prints
+  the next report dates at startup so you can check them.
+
+To use Claude for the news judgement, follow the comment in
+`news.classify_with_claude`, then set `USE_CLAUDE_FOR_NEWS = True`.
+
+## Going live later
+
+The code only needs `paper=False` in `broker.py` and live keys. Before that:
+track at least a couple of months of paper results in `trades.log`, and know
+the account rules: shorting needs a margin account, and under $25k in a US
+margin account you get 3 day trades per 5 business days (pattern day trader
+rule). Prop firm funded accounts mostly cover futures and forex, not US stocks,
+and most ban or restrict bots, so your own account is the realistic path.

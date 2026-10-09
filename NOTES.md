@@ -1,0 +1,74 @@
+# Project notes (9 Oct 2026)
+
+Summary of what was decided so far, so the next session can pick up from here.
+
+## The idea
+
+A simple, autonomous bot that trades a fixed watchlist of US tech stocks on
+Alpaca paper. No quant algorithms. The rule is mean reversion on moves that
+look like overreactions: buy sharp dips, short sharp spikes, exit on a partial
+reversal or a stop, never hold overnight. The judgement lives in the watchlist
+(names Doruk would be happy to hold anyway); the bot does the mechanical part.
+
+## Decisions
+
+- Broker: Alpaca paper (free data, free news feed, free trading API).
+- Hosting: Railway, as a worker from the Dockerfile. Positions are read back
+  from Alpaca on every loop, so redeploys lose nothing.
+- Watchlist: 20 names, each with its own step size because 4% on CoreWeave is
+  normal and 4% on Microsoft is an event. Netflix and Uber removed, Nebius
+  (NBIS) and CoreWeave (CRWV) added.
+- Scaling in, not one shot: first slice at 1 step down, more at 2, 3, 4 steps.
+  Slices are 15 / 25 / 30 / 30 of a per-name budget, and the budget is 5% of
+  account equity. Steps are small (1.5% for the giants, 4% for the wild ones)
+  so buying starts early.
+- Take profit: price recovers 30% of the average entry's gap to yesterday's
+  close. Stop: one step beyond the last ladder level.
+- Short side on by default (paper allows it). On a real account shorting needs
+  margin.
+- News filter: keyword based for now, checked before the first slice only.
+  Bad news blocks a long, good news blocks a short. Claude hook left as a
+  stub, off by default.
+- One round per name per day, max 6 open, flatten at 3:50pm ET.
+
+## Session 2 (9 Oct 2026, evening)
+
+- Paper keys verified: account active, $100k, shorting enabled, flat.
+- Fixed: position cap used `break` and starved add-ons for held names; news
+  fetch read a `.news` attribute that alpaca-py does not have, so the filter
+  had silently never worked; shorts on names above ~$750/share never fired
+  (now at least one whole share); `ONE_ROUND_PER_SYMBOL_PER_DAY = False` did
+  nothing (slices now reset on exit, also when rebuilt after a restart).
+- Added: moves measured in excess of QQQ (`MARKET_SYMBOL`); earnings blackout
+  from Yahoo via yfinance (`earnings.py`), report day + next day; tighter
+  keyword lists (Beats headphones, Dojo and hackathons no longer count as news);
+  `.dockerignore`.
+- Dry-run scan against live data worked end to end. Next session: Oct 12 open.
+
+## Account route (from the research)
+
+- Prop firm funded accounts that allow bots are almost all futures or FX
+  (Topstep, Tradeify, MyFundedFutures). Several ban autonomous bots or running
+  from a server, and most people fail the evaluation. Not a realistic fit for a
+  US stock bot.
+- Realistic path: own Alpaca margin account once paper results look good.
+  Under $25k the pattern day trader rule allows 3 day trades per 5 business
+  days; above $25k, unlimited. Shorting needs margin regardless.
+- NQ (Nasdaq 100 futures) is a possible later adaptation if the prop route is
+  ever wanted: same tech exposure in one instrument, no PDT rule, big leverage
+  (micro contract roughly $40k exposure for $1.5k margin). Parked for now.
+
+## Costs
+
+Alpaca free. Railway a few dollars a month. Claude news check, if turned on,
+cents per day with a small model.
+
+## Next steps
+
+1. Done: keys in `.env`, tests pass, dry-run scan works.
+2. Push to GitHub (`gh repo create dipbot --private --source=. --push`),
+   deploy on Railway, add the two keys as variables.
+3. Let it run on paper for a few weeks. Read `trades.log` before touching any
+   number.
+4. Decide later: wire up the Claude news judgement, tune per-name triggers,
+   keep or drop the short side.
