@@ -44,6 +44,11 @@ reversal or a stop, never hold overnight. The judgement lives in the watchlist
   keyword lists (Beats headphones, Dojo and hackathons no longer count as news);
   `.dockerignore`.
 - Dry-run scan against live data worked end to end. Next session: Oct 12 open.
+- 10 Oct: deployed on Railway (project balanced-playfulness, service dipbot).
+  Scan every 15 s. Claude news check wired up (Opus 5.5, only when keywords
+  find nothing). Ladder refined to 7 slices: first at 1 step, then every half
+  step; slices 8/10/13/16/18/20/15 % of budget, last one 25% smaller than the
+  biggest. Stop still one full step past the last level.
 
 ## Account route (from the research)
 

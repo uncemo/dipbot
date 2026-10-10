@@ -11,18 +11,24 @@ BUDGET_FRACTION_OF_EQUITY = 0.05   # max money in one name = this fraction of ac
 MAX_OPEN_POSITIONS = 6             # never hold more than this many names at once
 
 # ---- scaling in ----
-# Slice of the per-name budget bought at each ladder level (1 step, 2 steps, ...).
-# Later slices are bigger: the deeper the drop, the better the price.
-# Must sum to 1.0. Length = number of ladder levels.
-TRANCHE_FRACTIONS = [0.15, 0.25, 0.30, 0.30]
+# The ladder starts LADDER_START_STEPS down (vs yesterday's close, in excess of
+# QQQ) and adds a level every LADDER_LEVEL_STEPS after that. With 1.0 and 0.5
+# and seven slices, AAPL (step 1.5%) buys at -1.5, -2.25, -3, ... -6%.
+LADDER_START_STEPS = 1.0
+LADDER_LEVEL_STEPS = 0.5
+
+# Slice of the per-name budget bought at each level. Rising, because deeper is
+# cheaper, except the last one, which is 25% smaller than the biggest: by then
+# the stop is close and the move may be real. Must sum to 1.0.
+TRANCHE_FRACTIONS = [0.08, 0.10, 0.13, 0.16, 0.18, 0.20, 0.15]
 
 # ---- exits ----
 # Take profit is measured from the AVERAGE entry price and scales with how far
 # that average sits below yesterday's close: a 3% average discount targets +0.9%.
 TAKE_PROFIT_FRACTION = 0.30
 MIN_TAKE_PROFIT_PCT = 0.6          # floor so tiny targets are not eaten by the spread
-# Stop loss: the stock has fallen one full step beyond the LAST ladder level.
-# With 4 levels, that is 5 steps on the day (AAPL: -7.5%, CRWV: -20%).
+# Stop loss: the stock has fallen this many steps beyond the LAST ladder level.
+# Last level is at 4 steps, so the stop is at 5 (AAPL: -7.5%, CRWV: -20%).
 STOP_STEPS_BEYOND_LADDER = 1.0
 
 # ---- short side ----

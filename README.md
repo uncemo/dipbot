@@ -35,18 +35,22 @@ Take profit is on the position's own P&L and stays absolute.
 
 Money: each name may use at most `BUDGET_FRACTION_OF_EQUITY` of the account
 (5% by default, so $5,000 on a $100k paper account). That budget is split into
-slices `TRANCHE_FRACTIONS = [0.15, 0.25, 0.30, 0.30]`, bought at 1, 2, 3 and 4
-steps down. Later slices are bigger because the price is better.
+seven slices `TRANCHE_FRACTIONS = [0.08, 0.10, 0.13, 0.16, 0.18, 0.20, 0.15]`.
+The first is bought one step down, then one more every half step. Slices grow
+because the price keeps getting better, except the last one, which is 25%
+smaller than the biggest: by then the stop is close and the move may be real.
 
-Example, Apple with a 1.5% step, $5,000 budget:
+Example, Apple with a 1.5% step, $5,000 budget, QQQ flat:
 
 | day move | action | money in |
 |---|---|---|
-| -1.5% | buy slice 1 | $750 |
-| -2.5% | hold, between levels | $750 |
-| -3.5% | buy slice 2 | $2,000 |
-| -4.5% | buy slice 3 | $3,500 |
-| -6.0% | buy slice 4, fully in | $5,000 |
+| -1.5% | buy slice 1 | $400 |
+| -2.25% | buy slice 2 | $900 |
+| -3.0% | buy slice 3 | $1,550 |
+| -3.75% | buy slice 4 | $2,350 |
+| -4.5% | buy slice 5 | $3,250 |
+| -5.25% | buy slice 6 | $4,250 |
+| -6.0% | buy slice 7, fully in | $5,000 |
 | -7.5% | stop loss, one step past the ladder | out |
 
 Take profit: when the price recovers `TAKE_PROFIT_FRACTION` (30%) of the gap
@@ -125,8 +129,10 @@ Sensible first experiments:
 
 - Step sizes in `watchlist.py`: if a name hits slice 1 every day, raise it; if
   it never fires, lower it or accept that it is a calm stock.
-- `TRANCHE_FRACTIONS`: more levels means slower, deeper averaging; front-load
-  it (e.g. `[0.4, 0.3, 0.3]`) if you want more money in early.
+- `TRANCHE_FRACTIONS` and `LADDER_LEVEL_STEPS`: more, smaller slices means
+  smoother averaging; fewer, bigger ones means more money in early. The
+  ladder depth is start + (slices - 1) x level step, keep it in mind when you
+  change either.
 - `TAKE_PROFIT_FRACTION` vs `STOP_STEPS_BEYOND_LADDER`: the stop is wide by
   design (a full ladder plus a step), so the wins need to be frequent. Watch
   the win rate in `trades.log` before touching either.

@@ -2,14 +2,14 @@
 The watchlist: only names you would be happy to hold anyway.
 
 Each name carries a STEP, in percent. The bot scales in as the stock keeps
-falling: a first slice at 1 step down vs yesterday's close, another at 2 steps,
-3 steps, 4 steps (see config.TRANCHE_FRACTIONS). Calm names get small steps,
-wild names get big ones, so the ladder fits each stock's normal range.
+falling (in excess of QQQ): a first slice at 1 step down vs yesterday's close,
+then one more every half step, seven slices in all (see config). Calm names
+get small steps, wild names get big ones, so the ladder fits each stock.
 
     "TICKER": step_pct
 
-    AAPL 1.5 -> buys at -1.5%, -3.0%, -4.5%, -6.0%
-    CRWV 4.0 -> buys at -4%,   -8%,   -12%,  -16%
+    AAPL 1.5 -> buys at -1.5%, -2.25%, -3%, ... -6%;  stop -7.5%
+    CRWV 4.0 -> buys at -4%,   -6%,    -8%, ... -16%; stop -20%
 
 Shorts (if enabled) use the same ladder on the way up.
 """

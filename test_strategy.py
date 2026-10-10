@@ -9,12 +9,18 @@ from news import keyword_hit
 
 
 def test_ladder_counts_slices():
+    # ladder: level 1 at 1 step, then every half step, 7 levels -> last at 4 steps
+    assert strategy.ladder_levels() == 7
+    assert strategy.ladder_depth_steps() == 4.0
     assert strategy.slices_wanted(price=99.0, prev_close=100.0, step_pct=2.0) == (None, 0)
-    assert strategy.slices_wanted(price=97.9, prev_close=100.0, step_pct=2.0) == ("long", 1)
-    assert strategy.slices_wanted(price=95.1, prev_close=100.0, step_pct=2.0) == ("long", 2)
-    assert strategy.slices_wanted(price=80.0, prev_close=100.0, step_pct=2.0) == ("long", 4)  # capped at ladder length
+    assert strategy.slices_wanted(price=98.0, prev_close=100.0, step_pct=2.0) == ("long", 1)   # exactly 1 step
+    assert strategy.slices_wanted(price=97.1, prev_close=100.0, step_pct=2.0) == ("long", 1)   # 1.45 steps
+    assert strategy.slices_wanted(price=97.0, prev_close=100.0, step_pct=2.0) == ("long", 2)   # 1.5 steps
+    assert strategy.slices_wanted(price=95.1, prev_close=100.0, step_pct=2.0) == ("long", 3)   # 2.45 steps
+    assert strategy.slices_wanted(price=92.0, prev_close=100.0, step_pct=2.0) == ("long", 7)   # 4 steps: full ladder
+    assert strategy.slices_wanted(price=80.0, prev_close=100.0, step_pct=2.0) == ("long", 7)   # capped
     config.SHORTS_ENABLED = True
-    assert strategy.slices_wanted(price=106.1, prev_close=100.0, step_pct=2.0) == ("short", 3)
+    assert strategy.slices_wanted(price=106.1, prev_close=100.0, step_pct=2.0) == ("short", 5)  # 3.05 steps
     config.SHORTS_ENABLED = False
     assert strategy.slices_wanted(price=106.1, prev_close=100.0, step_pct=2.0) == (None, 0)
     config.SHORTS_ENABLED = True
@@ -24,7 +30,9 @@ def test_slice_money():
     budget = 5000.0
     total = sum(strategy.slice_dollars(budget, i) for i in range(strategy.ladder_levels()))
     assert abs(total - budget) < 1e-6
-    assert strategy.slice_dollars(budget, 0) < strategy.slice_dollars(budget, 3)  # later slices bigger
+    fr = config.TRANCHE_FRACTIONS
+    assert fr[:-1] == sorted(fr[:-1])                       # rising until the last one
+    assert abs(fr[-1] - 0.75 * max(fr)) < 1e-9             # last slice 25% smaller than the biggest
 
 
 def test_take_profit_scales():
@@ -35,7 +43,7 @@ def test_take_profit_scales():
 
 
 def test_exit_long_and_short():
-    step = 2.0  # ladder to -8%, stop at -10%
+    step = 2.0  # ladder to -8% (4 steps), stop one step past: -10%
     assert strategy.stop_move_pct(step) == 10.0
     # long, avg entry 96 (4% discount, tp 1.2%)
     assert strategy.exit_signal(price=97.2, prev_close=100.0, avg_entry=96.0, side="long", step_pct=step) == "take_profit"
@@ -49,10 +57,10 @@ def test_exit_long_and_short():
 def test_market_relative():
     # down 4.9% but QQQ is down 3%: only 1.9% excess, no trade at a 2% step
     assert strategy.slices_wanted(price=95.1, prev_close=100.0, step_pct=2.0, market_move_pct=-3.0) == (None, 0)
-    # down 1% on a day QQQ is UP 1.5%: 2.5% excess weakness -> 1 slice long
+    # down 1% on a day QQQ is UP 1.5%: 2.5% excess weakness (1.25 steps) -> 1 slice long
     assert strategy.slices_wanted(price=99.0, prev_close=100.0, step_pct=2.0, market_move_pct=1.5) == ("long", 1)
-    # up 1% while QQQ is down 3%: 4% excess strength -> 2 slices short
-    assert strategy.slices_wanted(price=101.0, prev_close=100.0, step_pct=2.0, market_move_pct=-3.0) == ("short", 2)
+    # up 1% while QQQ is down 3%: 4% excess strength (2 steps) -> 3 slices short
+    assert strategy.slices_wanted(price=101.0, prev_close=100.0, step_pct=2.0, market_move_pct=-3.0) == ("short", 3)
     # stop fires on the worse of raw and excess: raw -10% stops even if the index fell with it
     assert strategy.exit_signal(price=89.9, prev_close=100.0, avg_entry=96.0, side="long", step_pct=2.0,
                                 market_move_pct=-8.0) == "stop_loss"

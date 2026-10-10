@@ -4,8 +4,9 @@ read, change and unit test.
 
 Scaled-in mean reversion on a hand-picked watchlist, both directions:
 
-  - a name is DOWN k steps vs yesterday's close -> we should hold k slices (long)
-  - a name is UP   k steps                      -> we should hold k slices (short, if enabled)
+  - a name is DOWN past ladder level k vs yesterday's close -> hold k slices (long)
+  - a name is UP   past ladder level k                      -> hold k slices (short, if enabled)
+    (levels start at LADDER_START_STEPS and come every LADDER_LEVEL_STEPS)
   - price recovers TAKE_PROFIT_FRACTION of our average discount -> take profit
   - price goes one step beyond the last ladder level              -> stop loss
   - a few minutes before the close                                -> flat
@@ -35,19 +36,34 @@ def ladder_levels() -> int:
     return len(config.TRANCHE_FRACTIONS)
 
 
+def level_steps(level: int) -> float:
+    """How many steps down the level-th ladder level (1-based) sits."""
+    return config.LADDER_START_STEPS + (level - 1) * config.LADDER_LEVEL_STEPS
+
+
+def ladder_depth_steps() -> float:
+    """Where the last level sits, in steps."""
+    return level_steps(ladder_levels())
+
+
 def slices_wanted(price: float, prev_close: float, step_pct: float,
                   market_move_pct: float = 0.0) -> tuple[str | None, int]:
     """
     How many ladder slices should we hold at this price?
     Returns (side, n). side is "long", "short" or None; n is 0..ladder_levels().
 
-      step 2%, price -4.9%              -> ("long", 2)
-      step 2%, price +6.1%              -> ("short", 3)   if shorts enabled
+    With the ladder starting at 1 step and a level every half step:
+      step 2%, price -2.9%              -> ("long", 1)     1.45 steps: past level 1 (1.0), not level 2 (1.5)
+      step 2%, price -4.9%              -> ("long", 3)     2.45 steps: levels at 1.0, 1.5, 2.0
+      step 2%, price +6.1%              -> ("short", 5)   if shorts enabled
       step 2%, price -1.0%              -> (None, 0)
       step 2%, price -4.9%, QQQ -3.0%   -> (None, 0)      only 1.9% excess
     """
     move = excess_move(price, prev_close, market_move_pct)
-    n = int(abs(move) // step_pct)
+    steps = abs(move) / step_pct
+    if steps + 1e-9 < config.LADDER_START_STEPS:
+        return None, 0
+    n = 1 + int((steps - config.LADDER_START_STEPS + 1e-9) // config.LADDER_LEVEL_STEPS)
     n = min(n, ladder_levels())
     if n == 0:
         return None, 0
@@ -74,8 +90,8 @@ def take_profit_pct(avg_entry: float, prev_close: float) -> float:
 
 
 def stop_move_pct(step_pct: float) -> float:
-    """Day move (absolute %) at which we give up: one step past the last ladder level."""
-    return step_pct * (ladder_levels() + config.STOP_STEPS_BEYOND_LADDER)
+    """Day move (absolute %) at which we give up: STOP_STEPS_BEYOND_LADDER past the last ladder level."""
+    return step_pct * (ladder_depth_steps() + config.STOP_STEPS_BEYOND_LADDER)
 
 
 def exit_signal(price: float, prev_close: float, avg_entry: float, side: str, step_pct: float,
