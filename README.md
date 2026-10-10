@@ -19,7 +19,7 @@ does the mechanical part without panicking.
 | `watchlist.py` | the tickers you trust, each with its own step size. Edit freely. |
 | `config.py` | every number: budget per name, slice fractions, take profit, stop, timings, shorts on/off, news keywords |
 | `strategy.py` | the rule itself, as a few tiny pure functions |
-| `news.py` | keyword news filter (bad news blocks longs, good news blocks shorts), plus a stub for asking Claude |
+| `news.py` | news filter: keywords first (bad news blocks longs, good news blocks shorts), then Claude reads the headlines if the keywords found nothing |
 | `earnings.py` | earnings blackout: a name is left alone on its report day and the day after (dates from Yahoo, refreshed daily) |
 | `broker.py` | Alpaca wrapper. Reads positions back from Alpaca so restarts are safe |
 | `main.py` | the loop |
@@ -107,7 +107,7 @@ gh repo create dipbot --private --source=. --push    # or create it on github.co
 1. Railway dashboard, **New Project**, **Deploy from GitHub repo**, pick `dipbot`.
    It detects the Dockerfile automatically.
 2. In the service, **Variables**, add `ALPACA_API_KEY` and `ALPACA_SECRET_KEY`
-   (and `ANTHROPIC_API_KEY` later if you turn on the Claude news check).
+   and `ANTHROPIC_API_KEY`.
 3. **Settings**: this is a worker, not a web app, so there is no port to expose.
    If Railway offers to generate a domain, skip it.
 4. Deploy. Watch **Logs**; you should see "Started. Watching 20 names".
@@ -137,8 +137,10 @@ Sensible first experiments:
 - `EARNINGS_MANUAL` in `config.py` if Yahoo has a date wrong; the log prints
   the next report dates at startup so you can check them.
 
-To use Claude for the news judgement, follow the comment in
-`news.classify_with_claude`, then set `USE_CLAUDE_FOR_NEWS = True`.
+The Claude news check (`USE_CLAUDE_FOR_NEWS`) needs `ANTHROPIC_API_KEY`. It
+runs only when the keywords find nothing, once per name per day, so it costs a
+few cents a day. Every verdict is logged as `Claude on SYM: YES: ... / NO`, so
+you can judge it from the logs and switch it off if it blocks good trades.
 
 ## Going live later
 

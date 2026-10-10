@@ -9,10 +9,14 @@ and skip the trade if we find it.
 
 Two layers:
   1. keyword check (free, instant)                      -> always on
-  2. ask Claude to judge the headlines (costs cents)    -> stub, off by default
+  2. ask Claude to judge the headlines (costs cents)    -> config.USE_CLAUDE_FOR_NEWS
+
+Claude only runs when the keywords found nothing, on the first slice of a name,
+once per name per day: at most a couple of dozen short calls a day.
 """
 
 import logging
+import os
 from datetime import datetime, timedelta, timezone
 
 from alpaca.data.historical.news import NewsClient
@@ -49,29 +53,80 @@ def keyword_hit(headlines: list[str], keywords: list[str]) -> str | None:
     return None
 
 
-def classify_with_claude(symbol: str, side: str, headlines: list[str]) -> bool:
+_claude = None          # created on first use so a missing key only matters if the check is on
+_claude_warned = False
+
+SYSTEM_PROMPT = """You are an analyst on a trading desk. The desk fades sharp intraday moves that look like
+overreactions. Your job is to spot the moves that are NOT overreactions: the ones with a concrete, fundamental
+cause in the headlines.
+
+Count as a concrete cause: earnings or revenue results, guidance changes, analyst upgrades or downgrades,
+lawsuits, regulatory or government action (DOJ, SEC, FTC, export controls, tariffs aimed at the company),
+mergers and acquisitions, major contract wins or losses, product recalls or safety issues, executive
+departures, share offerings or dilution, index inclusion or removal, short-seller reports, outages or breaches.
+
+Do NOT count: generic "why is the stock moving" articles with no cause, market-wide or sector-wide moves,
+price-target tweaks with no rating change, technical analysis, options activity, social media chatter,
+coverage that mentions the company only in passing, or news older than the move.
+
+Reply with exactly one line, nothing else:
+  YES: <the cause, under 15 words>
+  NO"""
+
+
+def classify_with_claude(symbol: str, side: str, headlines: list[str]) -> str | None:
     """
-    STUB. Return True if the news explains the move well enough that we
-    should NOT fade it.
-
-    To wire this up:
-      pip install anthropic, set ANTHROPIC_API_KEY in .env, then roughly:
-
-        from anthropic import Anthropic
-        client = Anthropic()
-        direction = "falling" if side == "long" else "rising"
-        prompt = (f"Headlines for {symbol} in the last few hours:\\n"
-                  + "\\n".join(f"- {h}" for h in headlines)
-                  + f"\\n\\nIs there a concrete fundamental reason (earnings, guidance, "
-                    f"lawsuit, deal, upgrade/downgrade...) that justifies the stock "
-                    f"{direction} sharply today? Answer only YES or NO.")
-        msg = client.messages.create(model="claude-haiku-4-5", max_tokens=5,
-                                     messages=[{"role": "user", "content": prompt}])
-        return msg.content[0].text.strip().upper().startswith("YES")
-
-    Use a small, cheap model: this runs on every candidate move.
+    Ask Claude whether the headlines contain a concrete reason for the move.
+    Returns a short reason string if they do (so we should NOT fade the move), else None.
+    Any failure returns None: the keyword layer already ran, and a down API must never block the loop.
     """
-    return False
+    global _claude, _claude_warned
+    try:
+        import anthropic
+    except ImportError:
+        if not _claude_warned:
+            log.warning("anthropic package not installed; Claude news check skipped")
+            _claude_warned = True
+        return None
+    if _claude is None:
+        if not os.environ.get("ANTHROPIC_API_KEY"):
+            if not _claude_warned:
+                log.warning("ANTHROPIC_API_KEY not set; Claude news check skipped")
+                _claude_warned = True
+            return None
+        _claude = anthropic.Anthropic(timeout=20.0, max_retries=1)
+
+    direction = "falling" if side == "long" else "rising"
+    user = (f"{symbol} is {direction} sharply today. Headlines from the last {config.NEWS_LOOKBACK_HOURS} hours, "
+            f"newest first:\n" + "\n".join(f"- {h}" for h in headlines[:30]))
+    try:
+        r = _claude.beta.messages.create(
+            model=config.CLAUDE_MODEL,
+            max_tokens=1024,
+            output_config={"effort": "low"},
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",                      # if a safety classifier declines, the API retries on another model
+            system=SYSTEM_PROMPT,
+            messages=[{"role": "user", "content": user}],
+        )
+    except anthropic.AuthenticationError as e:
+        log.warning(f"Claude news check: bad ANTHROPIC_API_KEY ({e.message}); skipped")
+        return None
+    except anthropic.APIStatusError as e:
+        log.warning(f"Claude news check: API error {e.status_code} for {symbol}; skipped")
+        return None
+    except anthropic.APIConnectionError as e:
+        log.warning(f"Claude news check: connection error for {symbol} ({e}); skipped")
+        return None
+    if r.stop_reason == "refusal":
+        log.warning(f"Claude news check: refused for {symbol}; skipped")
+        return None
+    text = next((b.text for b in r.content if b.type == "text"), "").strip()
+    log.info(f"Claude on {symbol} ({direction}, {len(headlines)} headlines): {text}  "
+             f"[{r.usage.input_tokens}+{r.usage.output_tokens} tok]")
+    if text.upper().startswith("YES"):
+        return text.partition(":")[2].strip() or "Claude judged the move as justified by news"
+    return None
 
 
 def move_is_justified(news_client: NewsClient, symbol: str, side: str) -> str | None:
@@ -88,7 +143,9 @@ def move_is_justified(news_client: NewsClient, symbol: str, side: str) -> str | 
     if hit:
         return f"headline explains the move: {hit!r}"
 
-    if config.USE_CLAUDE_FOR_NEWS and classify_with_claude(symbol, side, headlines):
-        return "Claude judged the move as justified by news"
+    if config.USE_CLAUDE_FOR_NEWS:
+        reason = classify_with_claude(symbol, side, headlines)
+        if reason:
+            return f"Claude: {reason}"
 
     return None

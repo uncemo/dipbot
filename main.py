@@ -35,6 +35,8 @@ logging.basicConfig(
     handlers=[logging.FileHandler("trades.log"), logging.StreamHandler(sys.stdout)],
 )
 log = logging.getLogger("bot")
+for noisy in ("httpx", "httpx2", "anthropic", "yfinance", "peewee"):
+    logging.getLogger(noisy).setLevel(logging.WARNING)   # keep trades.log about trades
 
 SYMBOLS = list(WATCHLIST)
 QUOTE_SYMBOLS = SYMBOLS + ([config.MARKET_SYMBOL] if config.MARKET_SYMBOL else [])

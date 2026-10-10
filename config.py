@@ -56,7 +56,8 @@ EARNINGS_MANUAL: dict[str, list[str]] = {
 
 # ---- news filter ----
 NEWS_LOOKBACK_HOURS = 12
-USE_CLAUDE_FOR_NEWS = False        # set True once you wire up news.classify_with_claude()
+USE_CLAUDE_FOR_NEWS = True         # second opinion from Claude when the keywords find nothing (needs ANTHROPIC_API_KEY)
+CLAUDE_MODEL = "claude-opus-5-5"   # a few hundred tokens per call, ~20 calls a day: a few cents
 
 # A dip WITH bad news is a real repricing, not an overreaction: skip the long.
 NEGATIVE_KEYWORDS = [
