@@ -48,7 +48,9 @@ reversal or a stop, never hold overnight. The judgement lives in the watchlist
   Scan every 15 s. Claude news check wired up (Opus 5.5, only when keywords
   find nothing). Ladder refined to 7 slices: first at 1 step, then every half
   step; slices 8/10/13/16/18/20/15 % of budget, last one 25% smaller than the
-  biggest. Stop still one full step past the last level.
+  biggest. Stop still one full step past the last level. Budget raised to
+  10% of equity per name (max 6 names = 60% deployed, no margin needed).
+  Rescan 2 s after a slice goes in.
 
 ## Account route (from the research)
 

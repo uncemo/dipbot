@@ -6,8 +6,8 @@ Per-name step sizes live in watchlist.py, not here.
 """
 
 # ---- money ----
-BUDGET_FRACTION_OF_EQUITY = 0.05   # max money in one name = this fraction of account equity
-                                   # ($100k paper account -> $5,000 per name, fully scaled in)
+BUDGET_FRACTION_OF_EQUITY = 0.10   # max money in one name = this fraction of account equity
+                                   # ($100k paper account -> $10,000 per name, fully scaled in)
 MAX_OPEN_POSITIONS = 6             # never hold more than this many names at once
 
 # ---- scaling in ----

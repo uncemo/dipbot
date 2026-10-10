@@ -34,23 +34,23 @@ the stop also fires on the raw move so a market-wide crash still gets cut.
 Take profit is on the position's own P&L and stays absolute.
 
 Money: each name may use at most `BUDGET_FRACTION_OF_EQUITY` of the account
-(5% by default, so $5,000 on a $100k paper account). That budget is split into
+(10% by default, so $10,000 on a $100k paper account). That budget is split into
 seven slices `TRANCHE_FRACTIONS = [0.08, 0.10, 0.13, 0.16, 0.18, 0.20, 0.15]`.
 The first is bought one step down, then one more every half step. Slices grow
 because the price keeps getting better, except the last one, which is 25%
 smaller than the biggest: by then the stop is close and the move may be real.
 
-Example, Apple with a 1.5% step, $5,000 budget, QQQ flat:
+Example, Apple with a 1.5% step, $10,000 budget, QQQ flat:
 
 | day move | action | money in |
 |---|---|---|
-| -1.5% | buy slice 1 | $400 |
-| -2.25% | buy slice 2 | $900 |
-| -3.0% | buy slice 3 | $1,550 |
-| -3.75% | buy slice 4 | $2,350 |
-| -4.5% | buy slice 5 | $3,250 |
-| -5.25% | buy slice 6 | $4,250 |
-| -6.0% | buy slice 7, fully in | $5,000 |
+| -1.5% | buy slice 1 | $800 |
+| -2.25% | buy slice 2 | $1,800 |
+| -3.0% | buy slice 3 | $3,100 |
+| -3.75% | buy slice 4 | $4,700 |
+| -4.5% | buy slice 5 | $6,500 |
+| -5.25% | buy slice 6 | $8,500 |
+| -6.0% | buy slice 7, fully in | $10,000 |
 | -7.5% | stop loss, one step past the ladder | out |
 
 Take profit: when the price recovers `TAKE_PROFIT_FRACTION` (30%) of the gap
