@@ -38,6 +38,8 @@ SHORTS_ENABLED = True
 
 # ---- timing ----
 CHECK_EVERY_SECONDS = 15
+CHECK_AFTER_ENTRY_SECONDS = 2      # right after a slice goes in, rescan this fast so the next slice follows at once
+                                   # (Alpaca allows 200 requests/min; a scan is ~4, so do not go below 2)
 FLATTEN_MINUTES_BEFORE_CLOSE = 10  # close everything this many minutes before 4pm ET
 SKIP_FIRST_MINUTES = 5             # ignore the first minutes after the open
 ONE_ROUND_PER_SYMBOL_PER_DAY = True  # once a name has been exited (tp or stop), leave it alone until tomorrow

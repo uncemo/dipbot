@@ -42,12 +42,16 @@ SYMBOLS = list(WATCHLIST)
 QUOTE_SYMBOLS = SYMBOLS + ([config.MARKET_SYMBOL] if config.MARKET_SYMBOL else [])
 
 
-def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_news: set[str]) -> None:
-    """One pass over the watchlist: manage open positions, then add or open slices."""
+def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_news: set[str]) -> bool:
+    """
+    One pass over the watchlist: manage open positions, then add or open slices.
+    Returns True if a slice was placed, so the loop can come straight back for the next one.
+    """
     held = broker.positions()
     prices = broker.snapshots(QUOTE_SYMBOLS)
-    equity, _ = broker.equity()
+    equity, cash = broker.equity()
     budget = equity * config.BUDGET_FRACTION_OF_EQUITY
+    placed = False
 
     # index move of the day; everything below is measured in excess of it
     market_move = 0.0
@@ -111,8 +115,12 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
                  f"step {step}%  budget ${budget:.0f}  tp ~{tp:.1f}%  stop at {strategy.stop_move_pct(step):.1f}%")
         if broker.add_slice(sym, side, dollars, price, have + 1, budget):
             today.slices[sym] += 1
+            placed = True
             if sym not in held:
                 held[sym] = None  # placeholder so the cap counts it until Alpaca reports the fill
+
+    log.info(f"equity ${equity:,.0f}  cash ${cash:,.0f}  open {len(held)}")
+    return placed
 
 
 def run(broker: Broker, once: bool) -> None:
@@ -139,6 +147,7 @@ def run(broker: Broker, once: bool) -> None:
         log.info(f"Already today: slices {dict(today.slices)}, exited {sorted(today.exited)}")
 
     while True:
+        wait = config.CHECK_EVERY_SECONDS
         try:
             clock = broker.clock()
             now = clock.timestamp
@@ -170,10 +179,8 @@ def run(broker: Broker, once: bool) -> None:
 
             if minutes_since_open < config.SKIP_FIRST_MINUTES:
                 log.info("Just opened, waiting for prices to settle")
-            else:
-                scan(broker, news_client, today, skip_news)
-                eq, cash = broker.equity()
-                log.info(f"equity ${eq:,.0f}  cash ${cash:,.0f}  open {len(broker.positions())}")
+            elif scan(broker, news_client, today, skip_news):
+                wait = config.CHECK_AFTER_ENTRY_SECONDS   # a slice went in: come straight back for the next one
 
         except KeyboardInterrupt:
             raise
@@ -182,7 +189,7 @@ def run(broker: Broker, once: bool) -> None:
 
         if once:
             return
-        time.sleep(config.CHECK_EVERY_SECONDS)
+        time.sleep(wait)
 
 
 def main() -> None:

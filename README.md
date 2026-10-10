@@ -83,7 +83,7 @@ Everything the bot does goes to the console and to `trades.log`.
 
 - Market closed: sleeps, wakes every 30 min to check.
 - 9:30 to 9:35 ET: waits, opening prices are noise.
-- Every 15 s after that: checks open positions for take profit / stop, then
+- Every 15 s after that (2 s right after a slice goes in, so a ladder fills in seconds): checks open positions for take profit / stop, then
   checks each name's day move against its ladder and adds a slice if the price
   has crossed a level it has not bought yet (one slice per scan).
 - Before the first slice: skips the name if it is in its earnings blackout
