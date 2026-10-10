@@ -31,7 +31,7 @@ STOP_STEPS_BEYOND_LADDER = 1.0
 SHORTS_ENABLED = True
 
 # ---- timing ----
-CHECK_EVERY_SECONDS = 60
+CHECK_EVERY_SECONDS = 15
 FLATTEN_MINUTES_BEFORE_CLOSE = 10  # close everything this many minutes before 4pm ET
 SKIP_FIRST_MINUTES = 5             # ignore the first minutes after the open
 ONE_ROUND_PER_SYMBOL_PER_DAY = True  # once a name has been exited (tp or stop), leave it alone until tomorrow
