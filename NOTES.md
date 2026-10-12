@@ -67,6 +67,12 @@ reversal or a stop, never hold overnight. The judgement lives in the watchlist
   "new orders are rejected by user request"); Doruk to clear it in the Alpaca
   dashboard or via the account configuration API.
 
+- 12 Oct, first live morning: 30 slices and 5 take-profits in the first
+  hour, +0.38%. Volume felt thin because the first slice was only 8% of the
+  budget. Tranches front-loaded to 20/16/15/14/13/12/10 and the cap raised to
+  8 open names (320% of equity at full ladders, inside 4x). Re-arming after an
+  exit (ONE_ROUND_PER_SYMBOL_PER_DAY = False) discussed, left on for now.
+
 ## Account route (from the research)
 
 - Prop firm funded accounts that allow bots are almost all futures or FX

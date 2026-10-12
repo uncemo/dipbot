@@ -34,8 +34,8 @@ def test_slice_money():
     total = sum(strategy.slice_dollars(budget, i) for i in range(strategy.ladder_levels()))
     assert abs(total - budget) < 1e-6
     fr = config.TRANCHE_FRACTIONS
-    assert fr[:-1] == sorted(fr[:-1])                       # rising until the last one
-    assert abs(fr[-1] - 0.75 * max(fr)) < 1e-9             # last slice 25% smaller than the biggest
+    assert fr == sorted(fr, reverse=True)                    # front-loaded: each slice no bigger than the last
+    assert fr[0] >= 2 * fr[-1]                               # first slice at least twice the last
 
 
 def test_take_profit_scales():

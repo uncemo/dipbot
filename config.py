@@ -10,8 +10,8 @@ BUDGET_FRACTION_OF_EQUITY = 0.10   # max money in one name = this fraction of ac
 LEVERAGE = 4.0                     # 4x: $100k equity -> $40,000 per name fully scaled in. Intraday only, so no
                                    # interest, but losses are 4x too. 1.0 = cash only. Alpaca gives 4x day-trading
                                    # buying power; the bot checks buying power before every slice anyway.
-MAX_OPEN_POSITIONS = 6             # never hold more than this many names at once
-                                   # (6 x 40% = 240% of equity at full ladders, inside the 400% buying power)
+MAX_OPEN_POSITIONS = 8             # never hold more than this many names at once
+                                   # (8 x 40% = 320% of equity at full ladders, inside the 400% buying power)
 
 # ---- scaling in ----
 # The ladder starts LADDER_START_STEPS down (vs yesterday's close, in excess of
@@ -20,10 +20,11 @@ MAX_OPEN_POSITIONS = 6             # never hold more than this many names at onc
 LADDER_START_STEPS = 1.0
 LADDER_LEVEL_STEPS = 0.5
 
-# Slice of the per-name budget bought at each level. Rising, because deeper is
-# cheaper, except the last one, which is 25% smaller than the biggest: by then
-# the stop is close and the move may be real. Must sum to 1.0.
-TRANCHE_FRACTIONS = [0.08, 0.10, 0.13, 0.16, 0.18, 0.20, 0.15]
+# Slice of the per-name budget bought at each level. Front-loaded: most moves
+# revert after one to three levels, so that is where the money should be
+# working. The deeper slices shrink; by the last one the stop is close and the
+# move may be real. Must sum to 1.0.
+TRANCHE_FRACTIONS = [0.20, 0.16, 0.15, 0.14, 0.13, 0.12, 0.10]
 
 # ---- exits ----
 # Take profit is measured from the AVERAGE entry price and scales with how far

@@ -36,21 +36,21 @@ Take profit is on the position's own P&L and stays absolute.
 Money: each name may use at most `BUDGET_FRACTION_OF_EQUITY` of the account
 times `LEVERAGE` (10% and 4x by default, so $40,000 on a $100k paper account;
 set `LEVERAGE = 1.0` for cash only). Buying power is checked before every slice. That budget is split into
-seven slices `TRANCHE_FRACTIONS = [0.08, 0.10, 0.13, 0.16, 0.18, 0.20, 0.15]`.
-The first is bought one step down, then one more every half step. Slices grow
-because the price keeps getting better, except the last one, which is 25%
-smaller than the biggest: by then the stop is close and the move may be real.
+seven slices `TRANCHE_FRACTIONS = [0.20, 0.16, 0.15, 0.14, 0.13, 0.12, 0.10]`.
+The first is bought one step down, then one more every half step. Slices are
+front-loaded: most moves revert after one to three levels, so that is where
+the money works; by the last slice the stop is close and the move may be real.
 
 Example, Apple with a 1.5% step, $40,000 budget, QQQ flat:
 
 | day move | action | money in |
 |---|---|---|
-| -1.5% | buy slice 1 | $3,200 |
-| -2.25% | buy slice 2 | $7,200 |
-| -3.0% | buy slice 3 | $12,400 |
-| -3.75% | buy slice 4 | $18,800 |
-| -4.5% | buy slice 5 | $26,000 |
-| -5.25% | buy slice 6 | $34,000 |
+| -1.5% | buy slice 1 | $8,000 |
+| -2.25% | buy slice 2 | $14,400 |
+| -3.0% | buy slice 3 | $20,400 |
+| -3.75% | buy slice 4 | $26,000 |
+| -4.5% | buy slice 5 | $31,200 |
+| -5.25% | buy slice 6 | $36,000 |
 | -6.0% | buy slice 7, fully in | $40,000 |
 | -7.5% | stop loss, one step past the ladder | out |
 
