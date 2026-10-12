@@ -34,12 +34,23 @@ class Position:
     side: str          # "long" or "short"
     qty: float         # always positive
     avg_entry: float
+    market_value: float  # always positive dollars
+
+
+@dataclass
+class Account:
+    equity: float
+    cash: float
+    buying_power: float   # what Alpaca will let us spend right now
+    day_start_equity: float   # Alpaca's last_equity: equity at the previous close
 
 
 @dataclass
 class TodayActivity:
     slices: Counter      # symbol -> number of entry fills today
     exited: set          # symbols that had a position closed today
+    first_entry: dict    # symbol -> when the current round's first slice filled (for the time stop)
+    halted: bool = False  # daily loss limit hit: no new slices today
 
 
 def limit_price(ref: float, side: OrderSide) -> float:
@@ -139,6 +150,7 @@ class Broker:
                 side="short" if qty < 0 else "long",
                 qty=abs(qty),
                 avg_entry=float(p.avg_entry_price),
+                market_value=abs(float(p.market_value)),
             )
         return out
 
@@ -154,20 +166,21 @@ class Broker:
         start_of_day = datetime.now(ET).replace(hour=0, minute=0, second=0, microsecond=0)
         req = GetOrdersRequest(status=QueryOrderStatus.CLOSED, after=start_of_day, limit=500)
         filled = [o for o in self.trading.get_orders(req) if o.filled_at is not None]
-        slices, exited = Counter(), set()
+        slices, exited, first = Counter(), set(), {}
         for o in sorted(filled, key=lambda o: o.filled_at):
             tag = (o.client_order_id or "")
             if tag.startswith("entry-"):
                 slices[o.symbol] += 1
+                first.setdefault(o.symbol, o.filled_at)
             elif tag.startswith("exit-"):
                 exited.add(o.symbol)
                 slices[o.symbol] = 0
-        return TodayActivity(slices=slices, exited=exited)
+                first.pop(o.symbol, None)
+        return TodayActivity(slices=slices, exited=exited, first_entry=first)
 
-    def equity(self) -> tuple[float, float, float]:
-        """(equity, cash, buying_power). Buying power is what Alpaca will let us spend right now."""
+    def account(self) -> Account:
         a = self.trading.get_account()
-        return float(a.equity), float(a.cash), float(a.buying_power)
+        return Account(float(a.equity), float(a.cash), float(a.buying_power), float(a.last_equity))
 
     def pending_orders(self, now: datetime) -> tuple[set[str], int]:
         """

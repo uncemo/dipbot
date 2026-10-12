@@ -7,7 +7,7 @@ import config
 import earnings
 import strategy
 from broker import limit_price
-from news import keyword_hit
+from news import keyword_hit, mentions
 from sessions import ET, TradingDay
 
 
@@ -89,6 +89,49 @@ def test_news_keywords():
     assert keyword_hit(["Apple launches new Beats headphones"], config.POSITIVE_KEYWORDS) is None
     assert keyword_hit(["Tesla Dojo supercomputer update"], config.NEGATIVE_KEYWORDS) is None
     assert keyword_hit(["Nvidia hosts developer hackathon"], config.NEGATIVE_KEYWORDS) is None
+    # day-one misfires: "sued" inside "pursued", and the acquirer of a small company
+    scmp = "China's CXMT unveils 'key progress' on chip structure pursued by Samsung, SK Hynix"
+    assert keyword_hit([scmp], config.NEGATIVE_KEYWORDS) is None
+    assert keyword_hit(["Micron sued over memory patents"], config.NEGATIVE_KEYWORDS, "MU")
+    assert keyword_hit(["Judge dismisses case against Micron"], config.NEGATIVE_KEYWORDS, "MU") is None
+    assert keyword_hit(["New tariffs hit Micron"], config.NEGATIVE_KEYWORDS, "MU")          # word-start: tariff -> tariffs
+    assert keyword_hit(["Salesforce Agrees To Acquire AI-Powered Analytics Platform Loops"], config.POSITIVE_KEYWORDS, "CRM") is None
+    assert keyword_hit(["Salesforce agrees to be acquired by Microsoft"], config.POSITIVE_KEYWORDS, "CRM")
+    # a headline about the company must actually name it for the keyword layer to count
+    assert mentions("Micron shares fall after downgrade", "MU") and mentions("MU downgraded", "MU")
+    assert not mentions("Samsung downgraded on memory glut", "MU")
+    assert keyword_hit(["Samsung downgraded on memory glut"], config.NEGATIVE_KEYWORDS, "MU") is None
+    assert not mentions("Armies of robots", "ARM")                                          # whole word only
+
+
+def test_risk_limits():
+    saved = (config.MAX_POSITION_LOSS_PCT, config.MAX_DAILY_LOSS_PCT, config.MAX_GROSS_EXPOSURE_PCT,
+             config.MAX_NET_EXPOSURE_PCT, config.STALE_POSITION_MINUTES)
+    # per-position max loss sits inside the ladder stop
+    config.MAX_POSITION_LOSS_PCT = 3.0
+    assert strategy.exit_signal(price=96.9, prev_close=100.0, avg_entry=100.0, side="long", step_pct=2.0) == "max_loss"
+    assert strategy.exit_signal(price=103.1, prev_close=100.0, avg_entry=100.0, side="short", step_pct=2.0) == "max_loss"
+    config.MAX_POSITION_LOSS_PCT = None
+    assert strategy.exit_signal(price=96.9, prev_close=100.0, avg_entry=100.0, side="long", step_pct=2.0) is None
+    # daily kill switch
+    config.MAX_DAILY_LOSS_PCT = 3.0
+    assert strategy.daily_loss_hit(97_000, 100_000) and not strategy.daily_loss_hit(97_100, 100_000)
+    config.MAX_DAILY_LOSS_PCT = None
+    assert not strategy.daily_loss_hit(50_000, 100_000)
+    # exposure caps
+    config.MAX_GROSS_EXPOSURE_PCT, config.MAX_NET_EXPOSURE_PCT = 250, 100
+    assert strategy.exposure_blocks(100_000, 100_000, 60_000, "long", 100_000) == "gross"
+    assert strategy.exposure_blocks(0, 95_000, 10_000, "short", 100_000) == "net"
+    assert strategy.exposure_blocks(50_000, 95_000, 10_000, "long", 100_000) is None   # a long REDUCES net
+    config.MAX_GROSS_EXPOSURE_PCT = config.MAX_NET_EXPOSURE_PCT = None
+    assert strategy.exposure_blocks(0, 500_000, 10_000, "short", 100_000) is None
+    # time stop
+    config.STALE_POSITION_MINUTES, config.STALE_POSITION_MAX_SLICES = 120, 1
+    assert strategy.is_stale(121, 1) and not strategy.is_stale(119, 1) and not strategy.is_stale(300, 2)
+    config.STALE_POSITION_MINUTES = None
+    assert not strategy.is_stale(999, 1)
+    (config.MAX_POSITION_LOSS_PCT, config.MAX_DAILY_LOSS_PCT, config.MAX_GROSS_EXPOSURE_PCT,
+     config.MAX_NET_EXPOSURE_PCT, config.STALE_POSITION_MINUTES) = saved
 
 
 def test_trading_day_windows():
@@ -149,6 +192,7 @@ if __name__ == "__main__":
     test_market_relative()
     test_earnings_blackout_days()
     test_news_keywords()
+    test_risk_limits()
     test_trading_day_windows()
     test_limit_prices_cross_the_spread()
     test_market_bias()

@@ -13,6 +13,24 @@ LEVERAGE = 4.0                     # 4x: $100k equity -> $40,000 per name fully 
 MAX_OPEN_POSITIONS = 8             # never hold more than this many names at once
                                    # (8 x 40% = 320% of equity at full ladders, inside the 400% buying power)
 
+# ---- risk (None = off) ----
+# Daily kill switch: once equity is this far below where it started the day
+# (Alpaca's last_equity, so it survives restarts), no new slices for the rest
+# of the day. Exits and the end-of-day flatten still run.
+MAX_DAILY_LOSS_PCT = 3.0
+# Per-position hard stop on the position's OWN P&L from average entry, on top
+# of the ladder stop. 3.0 would have capped a full META ladder at ~$1,200.
+MAX_POSITION_LOSS_PCT = None
+# Exposure caps, as % of equity. Gross = all longs plus all shorts. Net = longs
+# minus shorts, so five shorts at once count as one big bet on a bounce.
+MAX_GROSS_EXPOSURE_PCT = None      # e.g. 250
+MAX_NET_EXPOSURE_PCT = None        # e.g. 100
+# Time stop: a position still at or below STALE_POSITION_MAX_SLICES after
+# STALE_POSITION_MINUTES is dead money (ARM/ORCL/MSFT on day one sat 5 h for
+# nothing). Closed at market and counted as that name's round for the day.
+STALE_POSITION_MINUTES = None      # e.g. 120
+STALE_POSITION_MAX_SLICES = 1
+
 # ---- scaling in ----
 # The ladder starts LADDER_START_STEPS down (vs yesterday's close, in excess of
 # QQQ) and adds a level every LADDER_LEVEL_STEPS after that. With 1.0 and 0.5
@@ -116,7 +134,8 @@ NEGATIVE_KEYWORDS = [
 # A spike WITH good news is a real repricing too: skip the short.
 POSITIVE_KEYWORDS = [
     "beats estimates", "beat estimates", "beats expectations", "tops estimates", "raises guidance",
-    "upgraded", "upgrades", "price target raised", "to acquire", "acquired by", "buyout", "takeover",
+    "upgraded", "upgrades", "price target raised", "to be acquired", "acquired by", "agrees to be acquired",
+    "buyout", "takeover",   # deliberately NOT "to acquire": the buyer of a small company is not the story
     "contract win", "wins contract", "record revenue", "fda approval", "buyback",
     "added to s&p", "joins s&p", "multiyear deal", "multi-year deal",
 ]

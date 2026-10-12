@@ -80,6 +80,15 @@ reversal or a stop, never hold overnight. The judgement lives in the watchlist
   short of the live run went to slice 4 against a +4% spike, no stop (stop is
   +10%); Doruk chose to let it play out rather than touch the bot.
 
+- 12 Oct, evening: day one closed +$506 (0.51%), 10 round trips, 8 winners.
+  News filter fixes: keywords now match at word starts ("sued" was firing on
+  "pursued" in a Samsung/CXMT story tagged MU) and only on headlines that name
+  the company (ALIASES in watchlist.py); "to acquire" dropped from the good-news
+  list (it blocked a CRM short because Salesforce bought a small company), Claude
+  told the acquirer of a small company is not a cause. Risk section in config:
+  daily loss kill switch (3%, on), per-position max loss, gross/net exposure
+  caps, time stop for stale one-slice positions (all off until wanted).
+
 ## Account route (from the research)
 
 - Prop firm funded accounts that allow bots are almost all futures or FX

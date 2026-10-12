@@ -59,6 +59,14 @@ between the average entry and yesterday's close, with a 0.6% floor. If the
 average entry sits 4% below the close, the target is +1.2% on the whole
 position. Shorts are the mirror image on the way up.
 
+Risk limits (`config.py`, each `None` to switch off): `MAX_DAILY_LOSS_PCT`
+stops new entries once the day is down that much (3% by default, exits and
+the flatten still run); `MAX_POSITION_LOSS_PCT` closes any position down that
+much on its own P&L, regardless of the ladder; `MAX_GROSS_EXPOSURE_PCT` and
+`MAX_NET_EXPOSURE_PCT` cap total and long-minus-short exposure as a share of
+equity; `STALE_POSITION_MINUTES` closes a position still at one slice after
+that long. Only the daily limit is on by default.
+
 Biases: each name in `watchlist.py` can tilt its budget per side, by hand:
 `n(2.0, short=0.5)` shorts META at half size, `n(3.0, short=0)` never
 shorts it, `n(2.0, long=1.5)` buys its dips 50% bigger. On top of that the
@@ -104,8 +112,9 @@ Everything the bot does goes to the console and to `trades.log`.
   has crossed a level it has not bought yet (one slice per scan).
 - Before the first slice: skips the name if it is in its earnings blackout
   (report day and the day after), then pulls the last 12 h of headlines from
-  Alpaca's news feed; if a keyword explains the move, that name is left alone
-  for the day.
+  Alpaca's news feed; if a keyword in a headline that names the company
+  explains the move, that name is left alone for the day. Headlines that only
+  carry the ticker tag (a rival's news) go to Claude instead.
 - 4:50 pm ET (10 min before the day ends): closes everything, retrying until flat, then sleeps.
 
 Once a name has been exited (profit or stop) it is not re-entered that day

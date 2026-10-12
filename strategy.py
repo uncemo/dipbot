@@ -135,4 +135,36 @@ def exit_signal(price: float, prev_close: float, avg_entry: float, side: str, st
         return "take_profit"
     if min(raw_move, rel_move) <= -stop_move_pct(step_pct):
         return "stop_loss"
+    if config.MAX_POSITION_LOSS_PCT is not None and gain <= -config.MAX_POSITION_LOSS_PCT:
+        return "max_loss"
     return None
+
+
+def daily_loss_hit(equity: float, day_start_equity: float) -> bool:
+    """Has the day's drawdown reached MAX_DAILY_LOSS_PCT? Then no new slices today."""
+    if config.MAX_DAILY_LOSS_PCT is None or day_start_equity <= 0:
+        return False
+    return pct_change(equity, day_start_equity) <= -config.MAX_DAILY_LOSS_PCT
+
+
+def exposure_blocks(long_value: float, short_value: float, add_dollars: float, side: str, equity: float) -> str | None:
+    """
+    Would adding this slice breach a gross or net exposure cap? Values are
+    positive dollars. Returns "gross"/"net" or None.
+    """
+    if side == "long":
+        long_value += add_dollars
+    else:
+        short_value += add_dollars
+    if config.MAX_GROSS_EXPOSURE_PCT is not None and (long_value + short_value) > equity * config.MAX_GROSS_EXPOSURE_PCT / 100:
+        return "gross"
+    if config.MAX_NET_EXPOSURE_PCT is not None and abs(long_value - short_value) > equity * config.MAX_NET_EXPOSURE_PCT / 100:
+        return "net"
+    return None
+
+
+def is_stale(minutes_open: float, slices: int) -> bool:
+    """A position that never got going: still shallow after STALE_POSITION_MINUTES."""
+    if config.STALE_POSITION_MINUTES is None:
+        return False
+    return slices <= config.STALE_POSITION_MAX_SLICES and minutes_open >= config.STALE_POSITION_MINUTES

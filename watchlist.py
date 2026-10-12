@@ -63,5 +63,16 @@ WATCHLIST: dict[str, Name] = {
     "CRWV": n(4.0),   # CoreWeave
 }
 
+# How headlines name each company. The keyword news filter only counts a
+# headline that mentions the ticker or one of these; sector stories tagged to
+# the ticker by Alpaca (a rival's chip news tagged MU) are left to Claude.
+ALIASES: dict[str, list[str]] = {
+    "AAPL": ["Apple"], "MSFT": ["Microsoft"], "GOOGL": ["Google", "Alphabet"], "AMZN": ["Amazon"],
+    "META": ["Meta", "Facebook"], "NVDA": ["Nvidia"], "TSLA": ["Tesla"],
+    "AMD": ["AMD", "Advanced Micro"], "AVGO": ["Broadcom"], "TSM": ["TSMC", "Taiwan Semi"], "ARM": ["Arm Holdings", "Arm"],
+    "MU": ["Micron"], "CRM": ["Salesforce"], "ORCL": ["Oracle"], "NOW": ["ServiceNow"], "PLTR": ["Palantir"],
+    "SNOW": ["Snowflake"], "SHOP": ["Shopify"], "NBIS": ["Nebius"], "CRWV": ["CoreWeave"],
+}
+
 for _sym, _n in WATCHLIST.items():
     assert _n.step > 0 and _n.long >= 0 and _n.short >= 0, f"{_sym}: bad step or bias"

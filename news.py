@@ -17,12 +17,14 @@ once per name per day: at most a couple of dozen short calls a day.
 
 import logging
 import os
+import re
 from datetime import datetime, timedelta, timezone
 
 from alpaca.data.historical.news import NewsClient
 from alpaca.data.requests import NewsRequest
 
 import config
+from watchlist import ALIASES
 
 log = logging.getLogger("bot.news")
 
@@ -43,12 +45,31 @@ def recent_headlines(news_client: NewsClient, symbol: str) -> list[str]:
     return [n.headline for n in items if n.headline]
 
 
-def keyword_hit(headlines: list[str], keywords: list[str]) -> str | None:
-    """Return the first headline containing any of the keywords, else None."""
+def mentions(headline: str, symbol: str) -> bool:
+    """
+    Does the headline actually talk about this company? Alpaca tags a story
+    with every related ticker, so a piece on a Chinese rival gets tagged MU.
+    Such sector colour goes to Claude (who is told to ignore passing mentions)
+    but must not trip the blunt keyword layer.
+    """
+    low = headline.lower()
+    names = [symbol.lower()] + [a.lower() for a in ALIASES.get(symbol, ())]
+    return any(re.search(r"\b" + re.escape(n) + r"\b", low) for n in names)
+
+
+def keyword_hit(headlines: list[str], keywords: list[str], symbol: str | None = None) -> str | None:
+    """
+    First headline that starts a word with one of the keywords, else None.
+    Word-start matching, so "sued" does not fire on "pursued" and "misses"
+    not on "dismisses", while "tariff" still catches "tariffs". With a
+    symbol, only headlines that name the company count.
+    """
     for h in headlines:
+        if symbol and not mentions(h, symbol):
+            continue
         low = h.lower()
         for kw in keywords:
-            if kw in low:
+            if re.search(r"\b" + re.escape(kw), low):
                 return h
     return None
 
@@ -62,7 +83,8 @@ cause in the headlines.
 
 Count as a concrete cause: earnings or revenue results, guidance changes, analyst upgrades or downgrades,
 lawsuits, regulatory or government action (DOJ, SEC, FTC, export controls, tariffs aimed at the company),
-mergers and acquisitions, major contract wins or losses, product recalls or safety issues, executive
+being acquired or a takeover bid for THIS company (the company buying a smaller one is not a cause unless the
+deal is transformative for it), major contract wins or losses, product recalls or safety issues, executive
 departures, share offerings or dilution, index inclusion or removal, short-seller reports, outages or breaches.
 
 Do NOT count: generic "why is the stock moving" articles with no cause, market-wide or sector-wide moves,
@@ -139,7 +161,7 @@ def move_is_justified(news_client: NewsClient, symbol: str, side: str) -> str | 
         return None
 
     keywords = config.NEGATIVE_KEYWORDS if side == "long" else config.POSITIVE_KEYWORDS
-    hit = keyword_hit(headlines, keywords)
+    hit = keyword_hit(headlines, keywords, symbol)
     if hit:
         return f"headline explains the move: {hit!r}"
 

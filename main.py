@@ -68,9 +68,12 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
         _had_prices = False
         return False
     _had_prices = True
-    equity, cash, buying_power = broker.equity()
+    acct = broker.account()
+    equity, buying_power = acct.equity, acct.buying_power
     budget = equity * config.LEVERAGE * config.BUDGET_FRACTION_OF_EQUITY
     placed = False
+    long_value = sum(p.market_value for p in held.values() if p.side == "long")
+    short_value = sum(p.market_value for p in held.values() if p.side == "short")
 
     # index move of the day; everything below is measured in excess of it
     market_move = 0.0
@@ -92,14 +95,31 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
             continue
         price, prev_close = prices[sym]
         reason = strategy.exit_signal(price, prev_close, pos.avg_entry, pos.side, WATCHLIST[sym].step, market_move)
+        if reason is None and sym in today.first_entry:
+            minutes_open = (now - today.first_entry[sym]).total_seconds() / 60
+            if strategy.is_stale(minutes_open, today.slices[sym]):
+                reason = f"stale after {minutes_open:.0f}m at {today.slices[sym]} slice(s)"
         if reason:
             pnl = strategy.pct_change(price, pos.avg_entry) * (-1 if pos.side == "short" else 1)
             broker.exit(sym, f"{reason} {pnl:+.2f}% on avg entry {pos.avg_entry:.2f}", price, extended)
             held.pop(sym)
             today.exited.add(sym)
             today.slices[sym] = 0
+            today.first_entry.pop(sym, None)
+            if pos.side == "long":
+                long_value -= pos.market_value
+            else:
+                short_value -= pos.market_value
 
-    # 2. entries and add-ons
+    # 2. entries and add-ons, unless the day's loss limit has been hit
+    if strategy.daily_loss_hit(equity, acct.day_start_equity):
+        if not today.halted:
+            log.warning(f"Daily loss limit hit: equity ${equity:,.0f} vs ${acct.day_start_equity:,.0f} at the start; "
+                        f"no new slices today")
+            today.halted = True
+        log.info(f"equity ${equity:,.0f}  cash ${acct.cash:,.0f}  buying power ${buying_power:,.0f}  open {len(held)}  HALTED")
+        return False
+
     for sym, name in WATCHLIST.items():
         step = name.step
         if sym not in prices or sym in skip_news or sym in pending:
@@ -142,6 +162,11 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
         if dollars > buying_power:
             log.warning(f"SKIP  {sym} slice {have + 1} ${dollars:.0f}: only ${buying_power:.0f} buying power left")
             continue
+        cap = strategy.exposure_blocks(long_value, short_value, dollars, side, equity)
+        if cap:
+            log.info(f"SKIP  {sym} slice {have + 1} ${dollars:.0f}: {cap} exposure cap "
+                     f"(long ${long_value:,.0f} short ${short_value:,.0f})")
+            continue
         tp = strategy.take_profit_pct(price, prev_close)
         log.info(f"{side.upper():5} {sym} {raw:+.1f}% on the day, {move:+.1f}% vs {config.MARKET_SYMBOL or 'nothing'} "
                  f"({config.MARKET_SYMBOL or 'index'} {market_move:+.1f}%)  level {have + 1}/{strategy.ladder_levels()} "
@@ -149,12 +174,18 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
                  f"tp ~{tp:.1f}%  stop at {strategy.stop_move_pct(step):.1f}%")
         if broker.add_slice(sym, side, dollars, price, have + 1, name_budget, extended):
             today.slices[sym] += 1
+            today.first_entry.setdefault(sym, now)
             placed = True
             buying_power -= dollars
+            if side == "long":
+                long_value += dollars
+            else:
+                short_value += dollars
             if sym not in held:
                 held[sym] = None  # placeholder so the cap counts it until Alpaca reports the fill
 
-    log.info(f"equity ${equity:,.0f}  cash ${cash:,.0f}  buying power ${buying_power:,.0f}  open {len(held)}")
+    log.info(f"equity ${equity:,.0f}  cash ${acct.cash:,.0f}  buying power ${buying_power:,.0f}  open {len(held)}  "
+             f"long ${long_value:,.0f} short ${short_value:,.0f}")
     return placed
 
 
@@ -167,7 +198,7 @@ def run(broker: Broker, once: bool) -> None:
             return broker.today_activity()  # survives restarts
         except Exception as e:
             log.warning(f"Could not read today's orders ({e}); starting with an empty day")
-            return TodayActivity(slices=Counter(), exited=set())
+            return TodayActivity(slices=Counter(), exited=set(), first_entry={})
 
     today = fresh_day()
     skip_news: set[str] = set()   # names whose move was explained by news; reset daily
@@ -181,6 +212,9 @@ def run(broker: Broker, once: bool) -> None:
              f"budget {config.BUDGET_FRACTION_OF_EQUITY:.0%} of equity x {config.LEVERAGE:g} leverage per name, "
              f"shorts {'on' if config.SHORTS_ENABLED else 'off'}, moves vs {config.MARKET_SYMBOL or 'nothing'}, "
              f"{hours}, {config.DATA_FEED} feed{' [DRY RUN]' if broker.dry_run else ''}")
+    risk = {k: getattr(config, k) for k in ("MAX_DAILY_LOSS_PCT", "MAX_POSITION_LOSS_PCT", "MAX_GROSS_EXPOSURE_PCT",
+                                            "MAX_NET_EXPOSURE_PCT", "STALE_POSITION_MINUTES") if getattr(config, k) is not None}
+    log.info(f"Risk limits: {risk or 'none'}")
     tilted = {s: f"long x{n.long:g} short x{n.short:g}" for s, n in WATCHLIST.items() if (n.long, n.short) != (1.0, 1.0)}
     if tilted:
         log.info(f"Name biases: {tilted}")
