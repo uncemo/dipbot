@@ -16,7 +16,7 @@ does the mechanical part without panicking.
 
 | file | what it is |
 |---|---|
-| `watchlist.py` | the tickers you trust, each with its own step size. Edit freely. |
+| `watchlist.py` | the tickers you trust, each with its own step size and long/short bias. Edit freely. |
 | `config.py` | every number: budget per name, slice fractions, take profit, stop, timings, shorts on/off, news keywords |
 | `strategy.py` | the rule itself, as a few tiny pure functions |
 | `news.py` | news filter: keywords first (bad news blocks longs, good news blocks shorts), then Claude reads the headlines if the keywords found nothing |
@@ -58,6 +58,14 @@ Take profit: when the price recovers `TAKE_PROFIT_FRACTION` (30%) of the gap
 between the average entry and yesterday's close, with a 0.6% floor. If the
 average entry sits 4% below the close, the target is +1.2% on the whole
 position. Shorts are the mirror image on the way up.
+
+Biases: each name in `watchlist.py` can tilt its budget per side, by hand:
+`n(2.0, short=0.5)` shorts META at half size, `n(3.0, short=0)` never
+shorts it, `n(2.0, long=1.5)` buys its dips 50% bigger. On top of that the
+S&P sets the tape for the day (`MARKET_BIAS_*` in config): when SPY is more
+than 0.75% up, shorts fight the tape and get half the budget; more than
+0.75% down, longs do. Set `MARKET_BIAS_AGAINST = 0` to skip against-the-tape
+trades entirely, or `MARKET_BIAS_MANUAL = "long"` to call the tape yourself.
 
 Everything is recomputed from Alpaca's own numbers each scan (position average
 entry, yesterday's close, today's order history), so restarts lose nothing.

@@ -73,6 +73,13 @@ reversal or a stop, never hold overnight. The judgement lives in the watchlist
   8 open names (320% of equity at full ladders, inside 4x). Re-arming after an
   exit (ONE_ROUND_PER_SYMBOL_PER_DAY = False) discussed, left on for now.
 
+- 12 Oct, afternoon: biases. Watchlist entries are now `n(step, long=, short=)`
+  budget multipliers per side (all 1.0 until Doruk tilts them). S&P tape bias
+  from SPY's day move: beyond 0.75% the against-the-tape side gets x0.5
+  (`MARKET_BIAS_AGAINST`), manual override `MARKET_BIAS_MANUAL`. First META
+  short of the live run went to slice 4 against a +4% spike, no stop (stop is
+  +10%); Doruk chose to let it play out rather than touch the bot.
+
 ## Account route (from the research)
 
 - Prop firm funded accounts that allow bots are almost all futures or FX

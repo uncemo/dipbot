@@ -74,6 +74,27 @@ def slices_wanted(price: float, prev_close: float, step_pct: float,
     return None, 0
 
 
+def market_bias(index_move_pct: float, manual: str | None = None) -> tuple[float, float]:
+    """
+    (long multiplier, short multiplier) for the day's tape.
+    S&P up more than the threshold -> shorts fight the tape, longs go with it.
+    Down more than the threshold -> the reverse. In between -> (1, 1).
+    manual="long"/"short" overrides the index read.
+    """
+    against, with_ = config.MARKET_BIAS_AGAINST, config.MARKET_BIAS_WITH
+    tape = manual
+    if tape is None:
+        if index_move_pct >= config.MARKET_BIAS_THRESHOLD_PCT:
+            tape = "long"
+        elif index_move_pct <= -config.MARKET_BIAS_THRESHOLD_PCT:
+            tape = "short"
+    if tape == "long":
+        return with_, against
+    if tape == "short":
+        return against, with_
+    return 1.0, 1.0
+
+
 def slice_dollars(budget: float, slice_index: int) -> float:
     """Dollars for the slice_index-th slice (0-based) of a per-name budget."""
     return budget * config.TRANCHE_FRACTIONS[slice_index]

@@ -41,7 +41,7 @@ for noisy in ("httpx", "httpx2", "anthropic", "yfinance", "peewee"):
     logging.getLogger(noisy).setLevel(logging.WARNING)   # keep trades.log about trades
 
 SYMBOLS = list(WATCHLIST)
-QUOTE_SYMBOLS = SYMBOLS + ([config.MARKET_SYMBOL] if config.MARKET_SYMBOL else [])
+QUOTE_SYMBOLS = SYMBOLS + [s for s in {config.MARKET_SYMBOL, config.MARKET_BIAS_SYMBOL} if s and s not in WATCHLIST]
 
 
 _had_prices = True   # so the "no fresh prices" line is logged once per dry spell, not every 15 s
@@ -80,12 +80,18 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
         else:
             log.warning(f"no quote for {config.MARKET_SYMBOL}; using raw moves this scan")
 
+    # S&P tape: trades fighting a strong tape get a smaller budget (or none)
+    long_mult, short_mult = 1.0, 1.0
+    if config.MARKET_BIAS_SYMBOL or config.MARKET_BIAS_MANUAL:
+        sp_move = strategy.pct_change(*prices[config.MARKET_BIAS_SYMBOL]) if config.MARKET_BIAS_SYMBOL in prices else 0.0
+        long_mult, short_mult = strategy.market_bias(sp_move, config.MARKET_BIAS_MANUAL)
+
     # 1. exits first, so a stop never waits behind a new entry
     for sym, pos in list(held.items()):
         if sym not in prices or sym not in WATCHLIST or sym in pending:
             continue
         price, prev_close = prices[sym]
-        reason = strategy.exit_signal(price, prev_close, pos.avg_entry, pos.side, WATCHLIST[sym], market_move)
+        reason = strategy.exit_signal(price, prev_close, pos.avg_entry, pos.side, WATCHLIST[sym].step, market_move)
         if reason:
             pnl = strategy.pct_change(price, pos.avg_entry) * (-1 if pos.side == "short" else 1)
             broker.exit(sym, f"{reason} {pnl:+.2f}% on avg entry {pos.avg_entry:.2f}", price, extended)
@@ -94,7 +100,8 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
             today.slices[sym] = 0
 
     # 2. entries and add-ons
-    for sym, step in WATCHLIST.items():
+    for sym, name in WATCHLIST.items():
+        step = name.step
         if sym not in prices or sym in skip_news or sym in pending:
             continue
         if config.ONE_ROUND_PER_SYMBOL_PER_DAY and sym in today.exited:
@@ -105,6 +112,11 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
         have = today.slices[sym]
         if side is None or wanted <= have:
             continue
+        # biases: the name's own tilt for this side times the S&P tape read; 0 means leave it
+        bias = (name.long * long_mult) if side == "long" else (name.short * short_mult)
+        if bias <= 0:
+            continue
+        name_budget = budget * bias
         if sym in held and held[sym].side != side:
             continue  # flipped direction while holding; let the exit logic deal with it
         if sym not in held and len(held) >= config.MAX_OPEN_POSITIONS:
@@ -126,15 +138,16 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
                 continue
 
         # add exactly one slice per scan, so a gap straight to -8% still gets averaged in over a few minutes
-        dollars = strategy.slice_dollars(budget, have)
+        dollars = strategy.slice_dollars(name_budget, have)
         if dollars > buying_power:
             log.warning(f"SKIP  {sym} slice {have + 1} ${dollars:.0f}: only ${buying_power:.0f} buying power left")
             continue
         tp = strategy.take_profit_pct(price, prev_close)
         log.info(f"{side.upper():5} {sym} {raw:+.1f}% on the day, {move:+.1f}% vs {config.MARKET_SYMBOL or 'nothing'} "
                  f"({config.MARKET_SYMBOL or 'index'} {market_move:+.1f}%)  level {have + 1}/{strategy.ladder_levels()} "
-                 f"step {step}%  budget ${budget:.0f}  tp ~{tp:.1f}%  stop at {strategy.stop_move_pct(step):.1f}%")
-        if broker.add_slice(sym, side, dollars, price, have + 1, budget, extended):
+                 f"step {step}%  budget ${name_budget:.0f}{f' (bias x{bias:g})' if bias != 1 else ''}  "
+                 f"tp ~{tp:.1f}%  stop at {strategy.stop_move_pct(step):.1f}%")
+        if broker.add_slice(sym, side, dollars, price, have + 1, name_budget, extended):
             today.slices[sym] += 1
             placed = True
             buying_power -= dollars
@@ -168,6 +181,14 @@ def run(broker: Broker, once: bool) -> None:
              f"budget {config.BUDGET_FRACTION_OF_EQUITY:.0%} of equity x {config.LEVERAGE:g} leverage per name, "
              f"shorts {'on' if config.SHORTS_ENABLED else 'off'}, moves vs {config.MARKET_SYMBOL or 'nothing'}, "
              f"{hours}, {config.DATA_FEED} feed{' [DRY RUN]' if broker.dry_run else ''}")
+    tilted = {s: f"long x{n.long:g} short x{n.short:g}" for s, n in WATCHLIST.items() if (n.long, n.short) != (1.0, 1.0)}
+    if tilted:
+        log.info(f"Name biases: {tilted}")
+    if config.MARKET_BIAS_MANUAL:
+        log.info(f"Manual tape bias: {config.MARKET_BIAS_MANUAL} all day")
+    elif config.MARKET_BIAS_SYMBOL:
+        log.info(f"Tape bias: {config.MARKET_BIAS_SYMBOL} beyond +/-{config.MARKET_BIAS_THRESHOLD_PCT:g}% -> "
+                 f"against-the-tape budget x{config.MARKET_BIAS_AGAINST:g}, with it x{config.MARKET_BIAS_WITH:g}")
     if today.slices or today.exited:
         log.info(f"Already today: slices {dict(today.slices)}, exited {sorted(today.exited)}")
 

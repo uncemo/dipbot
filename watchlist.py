@@ -1,42 +1,67 @@
 """
 The watchlist: only names you would be happy to hold anyway.
 
-Each name carries a STEP, in percent. The bot scales in as the stock keeps
-falling (in excess of QQQ): a first slice at 1 step down vs yesterday's close,
-then one more every half step, seven slices in all (see config). Calm names
-get small steps, wild names get big ones, so the ladder fits each stock.
+Each name carries a STEP, in percent, and two BIASES. The bot scales in as the
+stock keeps falling (in excess of QQQ): a first slice at 1 step down vs
+yesterday's close, then one more every half step, seven slices in all (see
+config). Calm names get small steps, wild names get big ones, so the ladder
+fits each stock.
 
-    "TICKER": step_pct
+    "TICKER": n(step_pct, long=1.0, short=1.0)
 
-    AAPL 1.5 -> buys at -1.5%, -2.25%, -3%, ... -6%;  stop -7.5%
-    CRWV 4.0 -> buys at -4%,   -6%,    -8%, ... -16%; stop -20%
+    AAPL n(1.5) -> buys at -1.5%, -2.25%, -3%, ... -6%;  stop -7.5%
+    CRWV n(4.0) -> buys at -4%,   -6%,    -8%, ... -16%; stop -20%
 
+The biases scale the per-name budget for each side, by hand:
+
+    n(2.0, short=0.5)   shorts at half size, longs at full
+    n(3.0, short=0)     never short this name
+    n(2.0, long=1.5)    buy dips in it 50% bigger than the standard budget
+
+They stack with the S&P tape bias in config (MARKET_BIAS_*).
 Shorts (if enabled) use the same ladder on the way up.
 """
 
-WATCHLIST = {
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Name:
+    step: float         # ladder step, percent
+    long: float = 1.0   # budget multiplier for buying its dips; 0 = never
+    short: float = 1.0  # budget multiplier for shorting its spikes; 0 = never
+
+
+def n(step: float, long: float = 1.0, short: float = 1.0) -> Name:
+    return Name(step, long, short)
+
+
+WATCHLIST: dict[str, Name] = {
     # mega cap: calm
-    "AAPL": 1.5,
-    "MSFT": 1.5,
-    "GOOGL": 1.5,
-    "AMZN": 1.5,
-    "META": 2.0,
-    "NVDA": 2.0,
-    "TSLA": 2.5,
+    "AAPL": n(1.5),
+    "MSFT": n(1.5),
+    "GOOGL": n(1.5),
+    "AMZN": n(1.5),
+    "META": n(2.0),
+    "NVDA": n(2.0),
+    "TSLA": n(2.5),
     # semis
-    "AMD": 2.5,
-    "AVGO": 2.0,
-    "TSM": 2.0,
-    "ARM": 3.0,
-    "MU": 2.5,
+    "AMD": n(2.5),
+    "AVGO": n(2.0),
+    "TSM": n(2.0),
+    "ARM": n(3.0),
+    "MU": n(2.5),
     # software / cloud
-    "CRM": 2.0,
-    "ORCL": 2.0,
-    "NOW": 2.0,
-    "PLTR": 3.0,
-    "SNOW": 3.0,
-    "SHOP": 2.5,
+    "CRM": n(2.0),
+    "ORCL": n(2.0),
+    "NOW": n(2.0),
+    "PLTR": n(3.0),
+    "SNOW": n(3.0),
+    "SHOP": n(2.5),
     # AI infra: wild
-    "NBIS": 4.0,   # Nebius
-    "CRWV": 4.0,   # CoreWeave
+    "NBIS": n(4.0),   # Nebius
+    "CRWV": n(4.0),   # CoreWeave
 }
+
+for _sym, _n in WATCHLIST.items():
+    assert _n.step > 0 and _n.long >= 0 and _n.short >= 0, f"{_sym}: bad step or bias"

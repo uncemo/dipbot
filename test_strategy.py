@@ -114,6 +114,25 @@ def test_trading_day_windows():
     config.EXTENDED_HOURS = True
 
 
+def test_market_bias():
+    config.MARKET_BIAS_THRESHOLD_PCT, config.MARKET_BIAS_AGAINST, config.MARKET_BIAS_WITH = 0.75, 0.5, 1.0
+    assert strategy.market_bias(0.3) == (1.0, 1.0)            # quiet tape: no tilt
+    assert strategy.market_bias(-0.74) == (1.0, 1.0)
+    assert strategy.market_bias(1.2) == (1.0, 0.5)            # S&P up big: shorts at half
+    assert strategy.market_bias(-0.75) == (0.5, 1.0)          # S&P down big: longs at half
+    assert strategy.market_bias(1.2, manual="short") == (0.5, 1.0)   # manual overrides the index
+    config.MARKET_BIAS_AGAINST = 0
+    assert strategy.market_bias(2.0) == (1.0, 0)              # 0 = that side is not traded at all
+    config.MARKET_BIAS_AGAINST = 0.5
+
+
+def test_watchlist_biases():
+    from watchlist import WATCHLIST, n
+    assert all(v.step > 0 and v.long >= 0 and v.short >= 0 for v in WATCHLIST.values())
+    assert n(2.0, short=0.5) == n(2.0, 1.0, 0.5)
+    assert n(3.0, short=0).short == 0
+
+
 def test_limit_prices_cross_the_spread():
     from alpaca.trading.enums import OrderSide
     config.EXTENDED_HOURS_LIMIT_SLIP_PCT = 0.3
@@ -132,4 +151,6 @@ if __name__ == "__main__":
     test_news_keywords()
     test_trading_day_windows()
     test_limit_prices_cross_the_spread()
+    test_market_bias()
+    test_watchlist_biases()
     print("all good")

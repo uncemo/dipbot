@@ -76,6 +76,19 @@ STALE_ORDER_SECONDS = 60              # an unfilled limit order older than this 
 # fires on the worse of the raw and excess move.
 MARKET_SYMBOL = "QQQ"
 
+# ---- S&P tape bias ----
+# On a day the S&P is strongly up, a short is fighting the tape; strongly
+# down, a long is. Trades AGAINST a strong tape get MARKET_BIAS_AGAINST of the
+# budget (0 = not taken at all), trades WITH it get MARKET_BIAS_WITH. Between
+# the thresholds both sides are 1.0. MARKET_BIAS_MANUAL = "long" or "short"
+# forces the read for the day regardless of SPY (None = read it from SPY).
+# Stacks with the per-name biases in watchlist.py.
+MARKET_BIAS_SYMBOL = "SPY"
+MARKET_BIAS_THRESHOLD_PCT = 0.75
+MARKET_BIAS_AGAINST = 0.5
+MARKET_BIAS_WITH = 1.0
+MARKET_BIAS_MANUAL: str | None = None
+
 # ---- earnings blackout ----
 # Leave a name alone on its report day and the day after. Dates come from
 # Yahoo (yfinance) once a day; EARNINGS_MANUAL pins or adds dates by hand.
