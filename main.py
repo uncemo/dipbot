@@ -1,7 +1,8 @@
 """
 Dip bot: fades sharp intraday moves in a hand-picked tech watchlist by scaling
 in. Buys dips in slices as they deepen, shorts spikes the same way (optional),
-exits on a partial reversal or a stop, and is always flat before the close.
+exits on a partial reversal or a stop, and is always flat before the day ends
+(after-hours included when config.EXTENDED_HOURS is on).
 
 Run:
   python main.py              trade on the Alpaca paper account
@@ -17,7 +18,7 @@ import os
 import sys
 import time
 from collections import Counter
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime
 
 from dotenv import load_dotenv
 from alpaca.data.historical.news import NewsClient
@@ -27,6 +28,7 @@ import earnings
 import strategy
 from broker import Broker, TodayActivity
 from news import move_is_justified
+from sessions import ET, TradingDay
 from watchlist import WATCHLIST
 
 logging.basicConfig(
@@ -42,13 +44,30 @@ SYMBOLS = list(WATCHLIST)
 QUOTE_SYMBOLS = SYMBOLS + ([config.MARKET_SYMBOL] if config.MARKET_SYMBOL else [])
 
 
-def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_news: set[str]) -> bool:
+_had_prices = True   # so the "no fresh prices" line is logged once per dry spell, not every 15 s
+
+
+def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_news: set[str],
+         now: datetime, extended: bool) -> bool:
     """
     One pass over the watchlist: manage open positions, then add or open slices.
     Returns True if a slice was placed, so the loop can come straight back for the next one.
+    extended=True outside 9:30-16:00 ET: orders become marketable limits.
     """
+    global _had_prices
+    today_date = now.astimezone(ET).date()
+    pending, cancelled = broker.pending_orders(now)   # cancels stale limits too
+    if cancelled:
+        fresh = broker.today_activity()              # a cancelled entry is not a slice: recount from Alpaca
+        today.slices, today.exited = fresh.slices, fresh.exited | today.exited
     held = broker.positions()
-    prices = broker.snapshots(QUOTE_SYMBOLS)
+    prices = broker.snapshots(QUOTE_SYMBOLS, today_date, now)
+    if not prices:
+        if _had_prices:
+            log.info("No fresh prices for any name (thin tape outside regular hours); waiting")
+        _had_prices = False
+        return False
+    _had_prices = True
     equity, cash, buying_power = broker.equity()
     budget = equity * config.LEVERAGE * config.BUDGET_FRACTION_OF_EQUITY
     placed = False
@@ -63,21 +82,20 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
 
     # 1. exits first, so a stop never waits behind a new entry
     for sym, pos in list(held.items()):
-        if sym not in prices or sym not in WATCHLIST:
+        if sym not in prices or sym not in WATCHLIST or sym in pending:
             continue
         price, prev_close = prices[sym]
         reason = strategy.exit_signal(price, prev_close, pos.avg_entry, pos.side, WATCHLIST[sym], market_move)
         if reason:
             pnl = strategy.pct_change(price, pos.avg_entry) * (-1 if pos.side == "short" else 1)
-            broker.exit(sym, f"{reason} {pnl:+.2f}% on avg entry {pos.avg_entry:.2f}")
+            broker.exit(sym, f"{reason} {pnl:+.2f}% on avg entry {pos.avg_entry:.2f}", price, extended)
             held.pop(sym)
             today.exited.add(sym)
             today.slices[sym] = 0
 
     # 2. entries and add-ons
-    today_date = datetime.now(timezone.utc).date()
     for sym, step in WATCHLIST.items():
-        if sym not in prices or sym in skip_news:
+        if sym not in prices or sym in skip_news or sym in pending:
             continue
         if config.ONE_ROUND_PER_SYMBOL_PER_DAY and sym in today.exited:
             continue
@@ -116,7 +134,7 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
         log.info(f"{side.upper():5} {sym} {raw:+.1f}% on the day, {move:+.1f}% vs {config.MARKET_SYMBOL or 'nothing'} "
                  f"({config.MARKET_SYMBOL or 'index'} {market_move:+.1f}%)  level {have + 1}/{strategy.ladder_levels()} "
                  f"step {step}%  budget ${budget:.0f}  tp ~{tp:.1f}%  stop at {strategy.stop_move_pct(step):.1f}%")
-        if broker.add_slice(sym, side, dollars, price, have + 1, budget):
+        if broker.add_slice(sym, side, dollars, price, have + 1, budget, extended):
             today.slices[sym] += 1
             placed = True
             buying_power -= dollars
@@ -140,50 +158,68 @@ def run(broker: Broker, once: bool) -> None:
 
     today = fresh_day()
     skip_news: set[str] = set()   # names whose move was explained by news; reset daily
-    current_day = datetime.now(timezone.utc).date()
+    current_day: date = datetime.now(ET).date()
+    day: TradingDay | None = broker.trading_day(current_day)
     earnings.refresh(SYMBOLS, current_day)
 
+    hours = (f"{config.PRE_MARKET_HOURS_BEFORE_OPEN:g}h before the open to {config.AFTER_HOURS_HOURS_AFTER_CLOSE:g}h after the close"
+             if config.EXTENDED_HOURS else "regular hours only")
     log.info(f"Started. {len(SYMBOLS)} names, {strategy.ladder_levels()} ladder levels, "
              f"budget {config.BUDGET_FRACTION_OF_EQUITY:.0%} of equity x {config.LEVERAGE:g} leverage per name, "
-             f"shorts {'on' if config.SHORTS_ENABLED else 'off'}, moves vs {config.MARKET_SYMBOL or 'nothing'}"
-             f"{' [DRY RUN]' if broker.dry_run else ''}")
+             f"shorts {'on' if config.SHORTS_ENABLED else 'off'}, moves vs {config.MARKET_SYMBOL or 'nothing'}, "
+             f"{hours}, {config.DATA_FEED} feed{' [DRY RUN]' if broker.dry_run else ''}")
     if today.slices or today.exited:
         log.info(f"Already today: slices {dict(today.slices)}, exited {sorted(today.exited)}")
+
+    def sleep_until(start: datetime, now: datetime, what: str) -> None:
+        wait = (start - now).total_seconds()
+        log.info(f"Market closed. {what} {start.astimezone(ET):%Y-%m-%d %H:%M %Z} (in {wait/3600:.1f}h)")
+        if not once:
+            time.sleep(min(wait + 5, 1800))
 
     while True:
         wait = config.CHECK_EVERY_SECONDS
         try:
-            clock = broker.clock()
-            now = clock.timestamp
+            now = broker.now()
+            et_date = now.astimezone(ET).date()
 
-            if now.date() != current_day:   # new day: reset
-                current_day = now.date()
+            if et_date != current_day:   # new New York day: reset
+                current_day = et_date
+                day = broker.trading_day(current_day)
                 today = fresh_day()
                 skip_news = set()
-                earnings.refresh(SYMBOLS, datetime.now(timezone.utc).date())
+                earnings.refresh(SYMBOLS, current_day)
 
-            if not clock.is_open:
-                wait = (clock.next_open - now).total_seconds()
-                log.info(f"Market closed. Next open {clock.next_open:%Y-%m-%d %H:%M %Z} (in {wait/3600:.1f}h)")
+            if day is None or now >= day.end:
+                if day is not None and broker.positions():
+                    log.warning("Still holding positions after the day ended; they carry to the next session")
+                nxt = broker.next_trading_day(current_day)
+                sleep_until(nxt.start, now, "Next session starts")
                 if once:
                     return
-                time.sleep(min(wait + 5, 1800))
                 continue
-
-            minutes_to_close = (clock.next_close - now).total_seconds() / 60
-            # normal session is 9:30 to 16:00 ET, so open = close - 6h30 (half days just skip nothing)
-            minutes_since_open = (now - (clock.next_close - timedelta(hours=6, minutes=30))).total_seconds() / 60
-
-            if minutes_to_close <= config.FLATTEN_MINUTES_BEFORE_CLOSE:
-                broker.flatten("end of day")
+            if now < day.start:
+                sleep_until(day.start, now, "Today's session starts")
                 if once:
                     return
-                time.sleep(minutes_to_close * 60 + 60)
                 continue
 
-            if minutes_since_open < config.SKIP_FIRST_MINUTES:
-                log.info("Just opened, waiting for prices to settle")
-            elif scan(broker, news_client, today, skip_news):
+            extended = not day.in_regular(now)
+            minutes_to_end = (day.end - now).total_seconds() / 60
+
+            if minutes_to_end <= config.FLATTEN_MINUTES_BEFORE_CLOSE:
+                pending, _ = broker.pending_orders(now)
+                prices = broker.snapshots(SYMBOLS, current_day, now)
+                left = broker.flatten("end of day", prices, pending, extended)
+                if once:
+                    return
+                # retry every scan while limits are working; once flat, sleep past the end of the day
+                time.sleep(wait if left else minutes_to_end * 60 + 60)
+                continue
+
+            if day.minutes_since_session_start(now) < config.SKIP_FIRST_MINUTES:
+                log.info("Session just started, waiting for prices to settle")
+            elif scan(broker, news_client, today, skip_news, now, extended):
                 wait = config.CHECK_AFTER_ENTRY_SECONDS   # a slice went in: come straight back for the next one
 
         except KeyboardInterrupt:

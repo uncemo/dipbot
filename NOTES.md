@@ -54,6 +54,19 @@ reversal or a stop, never hold overnight. The judgement lives in the watchlist
 - 12 Oct: LEVERAGE = 4 (paper, to see results faster): $40k per name, 6 names
   = 240% of equity at full ladders. Buying power checked before each slice.
 
+- 12 Oct, later: pre- and after-market trading. The day is now a New York
+  calendar day from `sessions.py` (UTC dates flip at 19:00 ET in winter, mid
+  after-hours). Yesterday's close comes from daily bars by date, because the
+  snapshot's `previous_daily_bar` points two sessions back before the open.
+  Extended-hours quotes on IEX are often one-sided (bid 78.61 / ask 0.00), so
+  a price is only used if a trade or a sane two-sided quote is under 2 min
+  old. Outside regular hours orders are marketable limits (`extended_hours`),
+  unfilled ones cancelled after 60 s and the ladder recounted from Alpaca.
+  Default day 8:00-17:00 ET (IEX hours); SIP would allow 4:00-20:00.
+  Found the paper account had `suspend_trade=True` (every order rejected with
+  "new orders are rejected by user request"); Doruk to clear it in the Alpaca
+  dashboard or via the account configuration API.
+
 ## Account route (from the research)
 
 - Prop firm funded accounts that allow bots are almost all futures or FX

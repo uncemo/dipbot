@@ -7,7 +7,7 @@ stocks and fades moves that look like overreactions, scaling in as they deepen:
 > news behind it, buy a first slice. Add a bigger slice at two steps, three,
 > four. Take profit when the price claws back part of the average discount.
 > Give up one step past the last slice. Spikes are shorted the same way.
-> Always be flat before the close.
+> Always be flat before the day ends.
 
 No algorithms, no indicators. The judgement is in the watchlist; the bot just
 does the mechanical part without panicking.
@@ -83,7 +83,14 @@ Everything the bot does goes to the console and to `trades.log`.
 ## How a day looks
 
 - Market closed: sleeps, wakes every 30 min to check.
-- 9:30 to 9:35 ET: waits, opening prices are noise.
+- 8:00 ET: pre-market trading starts (`EXTENDED_HOURS`). Alpaca takes orders
+  from 4:00, but the free IEX feed only has prices from about 8:00, so the day
+  is 8:00 to 17:00 ET by default; on the paid SIP feed set 5.5 h / 4 h for the
+  full 4:00 to 20:00. Outside 9:30 to 16:00 every order is a limit priced 0.3%
+  through the quote (Alpaca rejects market orders then); a name with no trade
+  or sane two-sided quote in the last 2 minutes is skipped, and an unfilled
+  limit is cancelled after 60 s.
+- First 5 minutes after 8:00, 9:30 and 16:00 ET: waits, prices are noise.
 - Every 15 s after that (2 s right after a slice goes in, so a ladder fills in seconds): checks open positions for take profit / stop, then
   checks each name's day move against its ladder and adds a slice if the price
   has crossed a level it has not bought yet (one slice per scan).
@@ -91,7 +98,7 @@ Everything the bot does goes to the console and to `trades.log`.
   (report day and the day after), then pulls the last 12 h of headlines from
   Alpaca's news feed; if a keyword explains the move, that name is left alone
   for the day.
-- 3:50 pm ET: closes everything, sleeps past the bell.
+- 4:50 pm ET (10 min before the day ends): closes everything, retrying until flat, then sleeps.
 
 Once a name has been exited (profit or stop) it is not re-entered that day
 (configurable). Max open names is capped.

@@ -43,10 +43,30 @@ SHORTS_ENABLED = True
 CHECK_EVERY_SECONDS = 15
 CHECK_AFTER_ENTRY_SECONDS = 2      # right after a slice goes in, rescan this fast so the next slice follows at once
                                    # (Alpaca allows 200 requests/min; a scan is ~4, so do not go below 2)
-FLATTEN_MINUTES_BEFORE_CLOSE = 10  # close everything this many minutes before 4pm ET
-SKIP_FIRST_MINUTES = 5             # ignore the first minutes after the open
+FLATTEN_MINUTES_BEFORE_CLOSE = 10  # close everything this many minutes before the day ends (8pm ET with
+                                   # extended hours, 4pm without); retried every scan until it is flat
+SKIP_FIRST_MINUTES = 5             # ignore the first minutes after each session starts (4:00, 9:30, 16:00 ET)
 ONE_ROUND_PER_SYMBOL_PER_DAY = True  # once a name has been exited (tp or stop), leave it alone until tomorrow
                                      # (False: the ladder re-arms from slice 1 after an exit)
+
+# ---- extended hours ----
+# Trade pre-market (from 4:00 ET) and after-hours (to 20:00 ET) as well. Alpaca
+# only takes LIMIT orders outside 9:30-16:00, so extended-hours slices and
+# exits are limits priced a little through the quote; regular hours still use
+# market orders. The free IEX feed only prints trades roughly 8:00-17:00 ET
+# and thinly, so a name is skipped whenever its last trade or quote is stale.
+EXTENDED_HOURS = True
+# Alpaca takes orders 4:00-20:00 ET, but prices come from the data feed, and the
+# free IEX feed only has them roughly 8:00-17:00 ET. So by default the bot's day
+# is 8:00 to 17:00 (1.5 h before the open, 1 h after the close). On the paid SIP
+# feed set DATA_FEED = "sip", 5.5 and 4.0 for the full 4:00-20:00.
+DATA_FEED = "iex"
+PRE_MARKET_HOURS_BEFORE_OPEN = 1.5
+AFTER_HOURS_HOURS_AFTER_CLOSE = 1.0
+EXTENDED_HOURS_LIMIT_SLIP_PCT = 0.3   # buy limit = ask x 1.003, sell limit = bid x 0.997: crosses the spread so it fills
+MAX_PRICE_AGE_SECONDS = 120           # no trade or two-sided quote this recent -> no price -> name skipped this scan
+MAX_SPREAD_PCT = 1.0                  # a quote wider than this means no real market: skip the name
+STALE_ORDER_SECONDS = 60              # an unfilled limit order older than this is cancelled and the ladder recounted
 
 # ---- market-relative moves ----
 # The ladder counts a name's move IN EXCESS of the index: a stock down 3% on a

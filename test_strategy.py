@@ -1,11 +1,14 @@
 """Sanity checks for the rule. Run: python test_strategy.py"""
 
-from datetime import date
+from datetime import date, datetime
+from types import SimpleNamespace
 
 import config
 import earnings
 import strategy
+from broker import limit_price
 from news import keyword_hit
+from sessions import ET, TradingDay
 
 
 def test_ladder_counts_slices():
@@ -88,6 +91,37 @@ def test_news_keywords():
     assert keyword_hit(["Nvidia hosts developer hackathon"], config.NEGATIVE_KEYWORDS) is None
 
 
+def test_trading_day_windows():
+    cal = SimpleNamespace(open=datetime(2026, 10, 12, 9, 30), close=datetime(2026, 10, 12, 16, 0))
+    day = TradingDay.from_calendar(cal)
+    assert day.open.tzinfo is ET and day.close.hour == 16
+    config.EXTENDED_HOURS, config.PRE_MARKET_HOURS_BEFORE_OPEN, config.AFTER_HOURS_HOURS_AFTER_CLOSE = True, 1.5, 1.0
+    assert day.start == datetime(2026, 10, 12, 8, 0, tzinfo=ET)
+    assert day.end == datetime(2026, 10, 12, 17, 0, tzinfo=ET)
+    assert not day.in_regular(datetime(2026, 10, 12, 8, 30, tzinfo=ET))
+    assert day.in_regular(datetime(2026, 10, 12, 12, 0, tzinfo=ET))
+    assert not day.in_regular(datetime(2026, 10, 12, 16, 0, tzinfo=ET))      # the close itself is after-hours
+    assert day.minutes_since_session_start(datetime(2026, 10, 12, 8, 3, tzinfo=ET)) == 3     # pre-market settle
+    assert day.minutes_since_session_start(datetime(2026, 10, 12, 9, 32, tzinfo=ET)) == 2    # open settle
+    assert day.minutes_since_session_start(datetime(2026, 10, 12, 16, 4, tzinfo=ET)) == 4    # after-hours settle
+    assert day.minutes_since_session_start(datetime(2026, 10, 12, 12, 0, tzinfo=ET)) == 150
+    # half day: 13:00 close, after-hours ends 14:00
+    half = TradingDay.from_calendar(SimpleNamespace(open=datetime(2026, 11, 27, 9, 30), close=datetime(2026, 11, 27, 13, 0)))
+    assert half.end == datetime(2026, 11, 27, 14, 0, tzinfo=ET)
+    config.EXTENDED_HOURS = False
+    assert day.start == day.open and day.end == day.close
+    assert day.minutes_since_session_start(datetime(2026, 10, 12, 16, 4, tzinfo=ET)) == 394  # only the open counts
+    config.EXTENDED_HOURS = True
+
+
+def test_limit_prices_cross_the_spread():
+    from alpaca.trading.enums import OrderSide
+    config.EXTENDED_HOURS_LIMIT_SLIP_PCT = 0.3
+    assert limit_price(100.0, OrderSide.BUY) == 100.3
+    assert limit_price(100.0, OrderSide.SELL) == 99.7
+    assert limit_price(335.99, OrderSide.BUY) == 337.0    # rounded to the cent
+
+
 if __name__ == "__main__":
     test_ladder_counts_slices()
     test_slice_money()
@@ -96,4 +130,6 @@ if __name__ == "__main__":
     test_market_relative()
     test_earnings_blackout_days()
     test_news_keywords()
+    test_trading_day_windows()
+    test_limit_prices_cross_the_spread()
     print("all good")
