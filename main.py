@@ -49,8 +49,8 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
     """
     held = broker.positions()
     prices = broker.snapshots(QUOTE_SYMBOLS)
-    equity, cash = broker.equity()
-    budget = equity * config.BUDGET_FRACTION_OF_EQUITY
+    equity, cash, buying_power = broker.equity()
+    budget = equity * config.LEVERAGE * config.BUDGET_FRACTION_OF_EQUITY
     placed = False
 
     # index move of the day; everything below is measured in excess of it
@@ -109,6 +109,9 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
 
         # add exactly one slice per scan, so a gap straight to -8% still gets averaged in over a few minutes
         dollars = strategy.slice_dollars(budget, have)
+        if dollars > buying_power:
+            log.warning(f"SKIP  {sym} slice {have + 1} ${dollars:.0f}: only ${buying_power:.0f} buying power left")
+            continue
         tp = strategy.take_profit_pct(price, prev_close)
         log.info(f"{side.upper():5} {sym} {raw:+.1f}% on the day, {move:+.1f}% vs {config.MARKET_SYMBOL or 'nothing'} "
                  f"({config.MARKET_SYMBOL or 'index'} {market_move:+.1f}%)  level {have + 1}/{strategy.ladder_levels()} "
@@ -116,10 +119,11 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
         if broker.add_slice(sym, side, dollars, price, have + 1, budget):
             today.slices[sym] += 1
             placed = True
+            buying_power -= dollars
             if sym not in held:
                 held[sym] = None  # placeholder so the cap counts it until Alpaca reports the fill
 
-    log.info(f"equity ${equity:,.0f}  cash ${cash:,.0f}  open {len(held)}")
+    log.info(f"equity ${equity:,.0f}  cash ${cash:,.0f}  buying power ${buying_power:,.0f}  open {len(held)}")
     return placed
 
 
@@ -140,7 +144,7 @@ def run(broker: Broker, once: bool) -> None:
     earnings.refresh(SYMBOLS, current_day)
 
     log.info(f"Started. {len(SYMBOLS)} names, {strategy.ladder_levels()} ladder levels, "
-             f"budget {config.BUDGET_FRACTION_OF_EQUITY:.0%} of equity per name, "
+             f"budget {config.BUDGET_FRACTION_OF_EQUITY:.0%} of equity x {config.LEVERAGE:g} leverage per name, "
              f"shorts {'on' if config.SHORTS_ENABLED else 'off'}, moves vs {config.MARKET_SYMBOL or 'nothing'}"
              f"{' [DRY RUN]' if broker.dry_run else ''}")
     if today.slices or today.exited:

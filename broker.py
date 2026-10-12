@@ -97,9 +97,10 @@ class Broker:
                 slices[o.symbol] = 0
         return TodayActivity(slices=slices, exited=exited)
 
-    def equity(self) -> tuple[float, float]:
+    def equity(self) -> tuple[float, float, float]:
+        """(equity, cash, buying_power). Buying power is what Alpaca will let us spend right now."""
         a = self.trading.get_account()
-        return float(a.equity), float(a.cash)
+        return float(a.equity), float(a.cash), float(a.buying_power)
 
     # ---------- orders ----------
 

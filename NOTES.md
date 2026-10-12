@@ -51,6 +51,8 @@ reversal or a stop, never hold overnight. The judgement lives in the watchlist
   biggest. Stop still one full step past the last level. Budget raised to
   10% of equity per name (max 6 names = 60% deployed, no margin needed).
   Rescan 2 s after a slice goes in.
+- 12 Oct: LEVERAGE = 4 (paper, to see results faster): $40k per name, 6 names
+  = 240% of equity at full ladders. Buying power checked before each slice.
 
 ## Account route (from the research)
 

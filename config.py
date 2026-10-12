@@ -6,9 +6,12 @@ Per-name step sizes live in watchlist.py, not here.
 """
 
 # ---- money ----
-BUDGET_FRACTION_OF_EQUITY = 0.10   # max money in one name = this fraction of account equity
-                                   # ($100k paper account -> $10,000 per name, fully scaled in)
+BUDGET_FRACTION_OF_EQUITY = 0.10   # max money in one name = this fraction of account equity x LEVERAGE
+LEVERAGE = 4.0                     # 4x: $100k equity -> $40,000 per name fully scaled in. Intraday only, so no
+                                   # interest, but losses are 4x too. 1.0 = cash only. Alpaca gives 4x day-trading
+                                   # buying power; the bot checks buying power before every slice anyway.
 MAX_OPEN_POSITIONS = 6             # never hold more than this many names at once
+                                   # (6 x 40% = 240% of equity at full ladders, inside the 400% buying power)
 
 # ---- scaling in ----
 # The ladder starts LADDER_START_STEPS down (vs yesterday's close, in excess of
