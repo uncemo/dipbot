@@ -20,7 +20,7 @@ MAX_OPEN_POSITIONS = 8             # never hold more than this many names at onc
 MAX_DAILY_LOSS_PCT = 3.0
 # Per-position hard stop on the position's OWN P&L from average entry, on top
 # of the ladder stop. 3.0 would have capped a full META ladder at ~$1,200.
-MAX_POSITION_LOSS_PCT = None
+MAX_POSITION_LOSS_PCT = 3.0
 # Exposure caps, as % of equity. Gross = all longs plus all shorts. Net = longs
 # minus shorts, so five shorts at once count as one big bet on a bounce.
 MAX_GROSS_EXPOSURE_PCT = None      # e.g. 250
