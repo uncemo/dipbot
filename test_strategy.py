@@ -169,6 +169,22 @@ def test_market_bias():
     config.MARKET_BIAS_AGAINST = 0.5
 
 
+def test_dials():
+    assert strategy.direction_bias(0) == (1.0, 1.0)
+    assert strategy.direction_bias(1) == (1.0, 0.0)           # longs only
+    assert strategy.direction_bias(-1) == (0.0, 1.0)          # shorts only
+    assert strategy.direction_bias(0.5) == (1.0, 0.5)         # shorts at half
+    assert strategy.direction_bias(-0.25) == (0.75, 1.0)
+    levels = config._RISK_LEVELS
+    assert list(levels) == [1, 2, 3, 4, 5, 6]
+    pcts, names, stops = zip(*levels.values())
+    assert pcts == (5.0, 10.0, 20.0, 30.0, 40.0, 50.0)
+    assert names == (4, 6, 6, 8, 10, 20)
+    assert stops == (0.50, 0.95, 1.50, 1.95, 3.00, 5.00)
+    assert pcts == tuple(sorted(pcts)) and names == tuple(sorted(names)) and stops == tuple(sorted(stops))
+    assert config.PER_NAME_PCT_OF_EQUITY == levels[config.RISK][0]
+
+
 def test_watchlist_biases():
     from watchlist import WATCHLIST, n
     assert all(v.step > 0 and v.long >= 0 and v.short >= 0 for v in WATCHLIST.values())
@@ -196,5 +212,6 @@ if __name__ == "__main__":
     test_trading_day_windows()
     test_limit_prices_cross_the_spread()
     test_market_bias()
+    test_dials()
     test_watchlist_biases()
     print("all good")

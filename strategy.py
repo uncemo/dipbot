@@ -74,6 +74,15 @@ def slices_wanted(price: float, prev_close: float, step_pct: float,
     return None, 0
 
 
+def direction_bias(bias: float) -> tuple[float, float]:
+    """
+    The BIAS dial, -1..+1, as (long multiplier, short multiplier).
+    +1 -> (1, 0) longs only; -1 -> (0, 1) shorts only; +0.5 -> (1, 0.5).
+    """
+    bias = max(-1.0, min(1.0, bias))
+    return 1.0 + min(bias, 0.0), 1.0 - max(bias, 0.0)
+
+
 def market_bias(index_move_pct: float, manual: str | None = None) -> tuple[float, float]:
     """
     (long multiplier, short multiplier) for the day's tape.

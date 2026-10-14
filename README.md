@@ -33,9 +33,15 @@ the market, not an overreaction. The ladder and the stop count excess steps;
 the stop also fires on the raw move so a market-wide crash still gets cut.
 Take profit is on the position's own P&L and stays absolute.
 
-Money: each name may use at most `BUDGET_FRACTION_OF_EQUITY` of the account
-times `LEVERAGE` (10% and 4x by default, so $40,000 on a $100k paper account;
-set `LEVERAGE = 1.0` for cash only). Buying power is checked before every slice. That budget is split into
+Two dials at the top of `config.py` do the day-to-day steering. `RISK`, 1 to
+6, sets the per-name budget (5/10/20/30/40/50% of equity), the cap on open
+names (4/6/6/8/10/20) and the daily stop (0.5/0.95/1.5/1.95/3/5%, which
+closes everything when hit). `BIAS`, -1 to +1, tilts the book: +1 longs only, -1 shorts only, +0.5
+shorts at half size. Everything below those in the file is advanced.
+
+Money: each name may use at most `PER_NAME_PCT_OF_EQUITY` of the account,
+set by `RISK` (10%, so $10,000 on a $100k paper account at RISK 2; Alpaca's
+4x day-trading buying power covers RISK 5). Buying power is checked before every slice. That budget is split into
 seven slices `TRANCHE_FRACTIONS = [0.20, 0.16, 0.15, 0.14, 0.13, 0.12, 0.10]`.
 The first is bought one step down, then one more every half step. Slices are
 front-loaded: most moves revert after one to three levels, so that is where

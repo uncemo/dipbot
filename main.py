@@ -71,7 +71,7 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
     _had_prices = True
     acct = broker.account()
     equity, buying_power = acct.equity, acct.buying_power
-    budget = equity * config.LEVERAGE * config.BUDGET_FRACTION_OF_EQUITY
+    budget = equity * config.PER_NAME_PCT_OF_EQUITY / 100
     placed = False
     long_value = sum(p.market_value for p in held.values() if p.side == "long")
     short_value = sum(p.market_value for p in held.values() if p.side == "short")
@@ -85,10 +85,11 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
             log.warning(f"no quote for {config.MARKET_SYMBOL}; using raw moves this scan")
 
     # S&P tape: trades fighting a strong tape get a smaller budget (or none)
-    long_mult, short_mult = 1.0, 1.0
+    long_mult, short_mult = strategy.direction_bias(config.BIAS)      # the BIAS dial
     if config.MARKET_BIAS_SYMBOL or config.MARKET_BIAS_MANUAL:
         sp_move = strategy.pct_change(*prices[config.MARKET_BIAS_SYMBOL]) if config.MARKET_BIAS_SYMBOL in prices else 0.0
-        long_mult, short_mult = strategy.market_bias(sp_move, config.MARKET_BIAS_MANUAL)
+        tape_long, tape_short = strategy.market_bias(sp_move, config.MARKET_BIAS_MANUAL)
+        long_mult, short_mult = long_mult * tape_long, short_mult * tape_short
 
     # 1. exits first, so a stop never waits behind a new entry
     for sym, pos in list(held.items()):
@@ -221,8 +222,11 @@ def run(broker: Broker, once: bool) -> None:
 
     hours = (f"{config.PRE_MARKET_HOURS_BEFORE_OPEN:g}h before the open to {config.AFTER_HOURS_HOURS_AFTER_CLOSE:g}h after the close"
              if config.EXTENDED_HOURS else "regular hours only")
+    log.info(f"RISK {config.RISK}: {config.PER_NAME_PCT_OF_EQUITY:g}% of equity per name, "
+             f"max {config.MAX_OPEN_POSITIONS} names, daily stop {config.MAX_DAILY_LOSS_PCT:g}%"
+             f"{' (closes everything)' if config.DAILY_LOSS_FLATTEN else ''}.  BIAS {config.BIAS:+g}"
+             f" ({'longs only' if config.BIAS >= 1 else 'shorts only' if config.BIAS <= -1 else 'neutral' if config.BIAS == 0 else 'tilted'})")
     log.info(f"Started. {len(SYMBOLS)} names, {strategy.ladder_levels()} ladder levels, "
-             f"budget {config.BUDGET_FRACTION_OF_EQUITY:.0%} of equity x {config.LEVERAGE:g} leverage per name, "
              f"shorts {'on' if config.SHORTS_ENABLED else 'off'}, moves vs {config.MARKET_SYMBOL or 'nothing'}, "
              f"{hours}, {config.DATA_FEED} feed{' [DRY RUN]' if broker.dry_run else ''}")
     risk = {k: getattr(config, k) for k in ("MAX_DAILY_LOSS_PCT", "MAX_POSITION_LOSS_PCT", "MAX_GROSS_EXPOSURE_PCT",

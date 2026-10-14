@@ -5,21 +5,47 @@ Percentages are plain numbers: 5.0 means 5%.
 Per-name step sizes live in watchlist.py, not here.
 """
 
-# ---- money ----
-BUDGET_FRACTION_OF_EQUITY = 0.10   # max money in one name = this fraction of account equity x LEVERAGE
-LEVERAGE = 4.0                     # 4x: $100k equity -> $40,000 per name fully scaled in. Intraday only, so no
-                                   # interest, but losses are 4x too. 1.0 = cash only. Alpaca gives 4x day-trading
-                                   # buying power; the bot checks buying power before every slice anyway.
-MAX_OPEN_POSITIONS = 8             # never hold more than this many names at once
-                                   # (8 x 40% = 320% of equity at full ladders, inside the 400% buying power)
+# ======================= THE TWO DIALS =======================
+# RISK, 1 to 6. One number that sets size and safety together:
+#
+#   RISK  per name   first slice  max names  worst single trade*  daily stop
+#    1       5%         1%           4            0.15%              0.50%
+#    2      10%         2%           6            0.30%              0.95%
+#    3      20%         4%           6            0.60%              1.50%
+#    4      30%         6%           8            0.90%              1.95%
+#    5      40%         8%          10            1.20%              3.00%
+#    6      50%        10%          20            1.50%              5.00%
+#
+# (all as % of account equity; *a full ladder hitting the 3% max loss)
+# The daily stop closes everything open and takes no new trades for the day.
+RISK = 2
+
+# BIAS, -1 to +1. Direction. +1 longs only, -1 shorts only, 0 neutral;
+# +0.5 gives shorts half the money, -0.5 gives longs half. Stacks with the
+# per-name tilts in watchlist.py and the automatic S&P tape read below.
+BIAS = 0.0
+
+_RISK_LEVELS = {       # per-name % of equity, max open names, daily stop %
+    1: (5.0, 4, 0.50),
+    2: (10.0, 6, 0.95),
+    3: (20.0, 6, 1.50),
+    4: (30.0, 8, 1.95),
+    5: (40.0, 10, 3.00),
+    6: (50.0, 20, 5.00),
+}
+assert RISK in _RISK_LEVELS, "RISK must be 1..6"
+assert -1.0 <= BIAS <= 1.0, "BIAS must be between -1 and +1"
+PER_NAME_PCT_OF_EQUITY, MAX_OPEN_POSITIONS, MAX_DAILY_LOSS_PCT = _RISK_LEVELS[RISK]
+DAILY_LOSS_FLATTEN = True          # when the daily stop hits, close everything open at once
+
+# ================== ADVANCED: usually leave alone ==================
+# The three values above can be overridden here if you must, e.g.
+# MAX_OPEN_POSITIONS = 10. Alpaca gives 4x day-trading buying power and the
+# bot checks buying power before every slice, so RISK 5 (10 x 40% = 400%)
+# just fits and RISK 6 will run out of buying power before it runs out of
+# names; a real account needs margin for anything over 100%.
 
 # ---- risk (None = off) ----
-# Daily kill switch: once equity (open P&L included) is this far below where
-# it started the day (Alpaca's last_equity, so it survives restarts), no new
-# slices for the rest of the day, and with DAILY_LOSS_FLATTEN everything open
-# is closed at once so the day cannot get worse.
-MAX_DAILY_LOSS_PCT = 1.0
-DAILY_LOSS_FLATTEN = True
 # Per-position hard stop on the position's OWN P&L from average entry, on top
 # of the ladder stop. 3.0 would have capped a full META ladder at ~$1,200.
 MAX_POSITION_LOSS_PCT = 3.0
