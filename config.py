@@ -64,7 +64,8 @@ CHECK_AFTER_ENTRY_SECONDS = 2      # right after a slice goes in, rescan this fa
                                    # (Alpaca allows 200 requests/min; a scan is ~4, so do not go below 2)
 FLATTEN_MINUTES_BEFORE_CLOSE = 10  # close everything this many minutes before the day ends (8pm ET with
                                    # extended hours, 4pm without); retried every scan until it is flat
-SKIP_FIRST_MINUTES = 5             # ignore the first minutes after each session starts (4:00, 9:30, 16:00 ET)
+SKIP_FIRST_MINUTES = 5             # no NEW slices in the first minutes after a session starts (opening prints are
+                                   # noise); exits, stops and take-profits still run every scan from the first bell
 ONE_ROUND_PER_SYMBOL_PER_DAY = True  # once a name has been exited (tp or stop), leave it alone until tomorrow
                                      # (False: the ladder re-arms from slice 1 after an exit)
 

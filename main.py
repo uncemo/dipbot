@@ -48,11 +48,12 @@ _had_prices = True   # so the "no fresh prices" line is logged once per dry spel
 
 
 def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_news: set[str],
-         now: datetime, extended: bool) -> bool:
+         now: datetime, extended: bool, entries: bool = True) -> bool:
     """
     One pass over the watchlist: manage open positions, then add or open slices.
     Returns True if a slice was placed, so the loop can come straight back for the next one.
     extended=True outside 9:30-16:00 ET: orders become marketable limits.
+    entries=False (first minutes after a session starts): exits still run every scan, no new slices.
     """
     global _had_prices
     today_date = now.astimezone(ET).date()
@@ -111,7 +112,11 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
             else:
                 short_value -= pos.market_value
 
-    # 2. entries and add-ons, unless the day's loss limit has been hit
+    # 2. entries and add-ons, unless the session just started or the day's loss limit has been hit
+    if not entries:
+        log.info(f"Session just started: exits only, no new slices for {config.SKIP_FIRST_MINUTES} min  "
+                 f"equity ${equity:,.0f}  open {len(held)}")
+        return False
     if strategy.daily_loss_hit(equity, acct.day_start_equity):
         if not today.halted:
             log.warning(f"Daily loss limit hit: equity ${equity:,.0f} vs ${acct.day_start_equity:,.0f} at the start; "
@@ -272,9 +277,8 @@ def run(broker: Broker, once: bool) -> None:
                 time.sleep(wait if left else minutes_to_end * 60 + 60)
                 continue
 
-            if day.minutes_since_session_start(now) < config.SKIP_FIRST_MINUTES:
-                log.info("Session just started, waiting for prices to settle")
-            elif scan(broker, news_client, today, skip_news, now, extended):
+            settling = day.minutes_since_session_start(now) < config.SKIP_FIRST_MINUTES
+            if scan(broker, news_client, today, skip_news, now, extended, entries=not settling):
                 wait = config.CHECK_AFTER_ENTRY_SECONDS   # a slice went in: come straight back for the next one
 
         except KeyboardInterrupt:
