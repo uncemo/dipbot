@@ -17,6 +17,7 @@ does the mechanical part without panicking.
 | file | what it is |
 |---|---|
 | `watchlist.py` | the tickers you trust, each with its own step size and long/short bias. Edit freely. |
+| `db.py`, `report.py` | trade journal in Postgres (Railway add-on): every entry, exit and skip with its reason and the dials at the time; `report.py` prints a day or the whole record. |
 | `config.py` | every number: budget per name, slice fractions, take profit, stop, timings, shorts on/off, news keywords |
 | `strategy.py` | the rule itself, as a few tiny pure functions |
 | `news.py` | news filter: keywords first (bad news blocks longs, good news blocks shorts), then Claude reads the headlines if the keywords found nothing |
@@ -125,6 +126,18 @@ Everything the bot does goes to the console and to `trades.log`.
 
 Once a name has been exited (profit or stop) it is not re-entered that day
 (configurable). Max open names is capped.
+
+## The journal
+
+With `DATABASE_URL` set (Railway's Postgres plugs it in) the bot writes every
+decision to Postgres: entries and exits with price, day move, QQQ move, RISK
+and BIAS; skips with the headline or Claude verdict; a halt when the daily
+stop fires. At the end of each day it rebuilds the day's round trips from
+Alpaca's real fills into `trades` and writes the day's equity line to `days`.
+
+    railway ssh --service dipbot -- python report.py            today
+    railway ssh --service dipbot -- python report.py all        everything, with totals by exit reason
+    railway ssh --service dipbot -- python report.py sync 2026-10-13   rebuild a day from Alpaca
 
 ## Push to GitHub
 

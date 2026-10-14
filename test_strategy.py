@@ -192,6 +192,38 @@ def test_watchlist_biases():
     assert n(3.0, short=0).short == 0
 
 
+def test_round_trips_from_fills():
+    import db
+    from datetime import timedelta, timezone
+    t0 = datetime(2026, 10, 14, 13, 35, tzinfo=timezone.utc)
+    Side = type("Side", (), {})
+    def order(sym, side, qty, px, tag, minutes):
+        o = SimpleNamespace(symbol=sym, filled_qty=str(qty), filled_avg_price=str(px), client_order_id=tag,
+                            filled_at=t0 + timedelta(minutes=minutes))
+        o.side = SimpleNamespace(value=side)
+        return o
+    fills = [
+        order("NOW", "sell", 57, 141.30, "entry-NOW-1", 0),
+        order("NOW", "sell", 45, 141.54, "entry-NOW-2", 2),
+        order("NOW", "buy", 102, 140.10, "exit-NOW-1", 25),
+        order("ORCL", "buy", 59, 135.99, "entry-ORCL-1", 0),      # still open
+        order("AAPL", "buy", 10, 100.0, "entry-AAPL-1", 0),
+        order("AAPL", "sell", 10, 101.0, "exit-AAPL-1", 5),
+        order("AAPL", "buy", 10, 99.0, "entry-AAPL-2", 10),       # second round after re-arm
+        order("AAPL", "sell", 10, 98.0, "exit-AAPL-2", 15),
+    ]
+    trips = {(t["symbol"], t["opened_at"]): t for t in db.round_trips(fills)}
+    now_ = trips[("NOW", t0)]
+    assert now_["side"] == "short" and now_["slices"] == 2 and now_["qty"] == 102
+    assert abs(now_["avg_entry"] - (57 * 141.30 + 45 * 141.54) / 102) < 1e-9
+    assert abs(now_["pnl"] - (now_["avg_entry"] - 140.10) * 102) < 1e-6 and now_["pnl"] > 0
+    assert now_["held_min"] == 25
+    orcl = trips[("ORCL", t0)]
+    assert orcl["closed_at"] is None and orcl["pnl"] is None
+    a1, a2 = trips[("AAPL", t0)], trips[("AAPL", t0 + timedelta(minutes=10))]
+    assert abs(a1["pnl"] - 10.0) < 1e-9 and abs(a2["pnl"] + 10.0) < 1e-9
+
+
 def test_limit_prices_cross_the_spread():
     from alpaca.trading.enums import OrderSide
     config.EXTENDED_HOURS_LIMIT_SLIP_PCT = 0.3
@@ -211,6 +243,7 @@ if __name__ == "__main__":
     test_risk_limits()
     test_trading_day_windows()
     test_limit_prices_cross_the_spread()
+    test_round_trips_from_fills()
     test_market_bias()
     test_dials()
     test_watchlist_biases()

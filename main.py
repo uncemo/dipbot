@@ -24,6 +24,7 @@ from dotenv import load_dotenv
 from alpaca.data.historical.news import NewsClient
 
 import config
+import db
 import earnings
 import strategy
 from broker import Broker, TodayActivity
@@ -45,6 +46,30 @@ QUOTE_SYMBOLS = SYMBOLS + [s for s in {config.MARKET_SYMBOL, config.MARKET_BIAS_
 
 
 _had_prices = True   # so the "no fresh prices" line is logged once per dry spell, not every 15 s
+
+
+def journal_exits(closed, reason: str, today: TodayActivity, prices, market_move: float, now: datetime,
+                  extended: bool) -> None:
+    for pos, price in closed:
+        prev_close = prices[pos.symbol][1] if pos.symbol in prices else None
+        day_move = strategy.pct_change(price, prev_close) if prev_close else None
+        db.event("exit", now, pos.symbol, pos.side, today.slices.get(pos.symbol), pos.market_value, price, reason,
+                 day_move, market_move, extended=extended)
+
+
+def close_the_books(broker: Broker, day: date) -> None:
+    """End of day: real fills from Alpaca into the trades table, and the day's row."""
+    if not db.enabled():
+        return
+    try:
+        fills = broker.fills(day)
+        n = db.sync_trades(day, fills)
+        trips = [t for t in db.round_trips(fills) if t["closed_at"] is not None]
+        acct = broker.account()
+        db.upsert_day(day, acct.day_start_equity, acct.equity, len(trips), sum(1 for t in trips if t["pnl"] > 0))
+        log.info(f"Journal: {n} round trip(s) written for {day}, equity ${acct.equity:,.0f} vs ${acct.day_start_equity:,.0f}")
+    except Exception as e:
+        log.warning(f"Journal: end-of-day sync failed ({e})")
 
 
 def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_news: set[str],
@@ -104,6 +129,8 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
         if reason:
             pnl = strategy.pct_change(price, pos.avg_entry) * (-1 if pos.side == "short" else 1)
             broker.exit(sym, f"{reason} {pnl:+.2f}% on avg entry {pos.avg_entry:.2f}", price, extended)
+            db.event("exit", now, sym, pos.side, today.slices[sym], pos.market_value, price, reason.split(" ")[0],
+                     strategy.pct_change(price, prev_close), market_move, extended=extended)
             held.pop(sym)
             today.exited.add(sym)
             today.slices[sym] = 0
@@ -124,8 +151,11 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
                         f"({strategy.pct_change(equity, acct.day_start_equity):+.2f}%); no new slices today"
                         f"{', closing everything' if config.DAILY_LOSS_FLATTEN else ''}")
             today.halted = True
+            db.event("halt", now, reason=f"daily loss {strategy.pct_change(equity, acct.day_start_equity):+.2f}%",
+                     extended=extended)
         if config.DAILY_LOSS_FLATTEN and held:
-            left = broker.flatten("daily loss limit", prices, pending, extended)
+            left, closed = broker.flatten("daily loss limit", prices, pending, extended)
+            journal_exits(closed, "daily_loss", today, prices, market_move, now, extended)
             for sym in list(held):
                 today.exited.add(sym)
                 today.slices[sym] = 0
@@ -164,11 +194,15 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
             if earnings.blocked_today(sym, today_date):
                 log.info(f"SKIP  {sym} {raw:+.1f}% but earnings blackout today")
                 skip_news.add(sym)
+                db.event("skip", now, sym, side, reason="earnings blackout", day_move=raw, market_move=market_move,
+                         name_bias=bias, extended=extended)
                 continue
             justified = move_is_justified(news_client, sym, side)
             if justified:
                 log.info(f"SKIP  {sym} {raw:+.1f}% but {justified}")
                 skip_news.add(sym)
+                db.event("skip", now, sym, side, reason=justified, day_move=raw, market_move=market_move,
+                         name_bias=bias, extended=extended)
                 continue
 
         # add exactly one slice per scan, so a gap straight to -8% still gets averaged in over a few minutes
@@ -187,6 +221,8 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
                  f"step {step}%  budget ${name_budget:.0f}{f' (bias x{bias:g})' if bias != 1 else ''}  "
                  f"tp ~{tp:.1f}%  stop at {strategy.stop_move_pct(step):.1f}%")
         if broker.add_slice(sym, side, dollars, price, have + 1, name_budget, extended):
+            db.event("entry", now, sym, side, have + 1, dollars, price, day_move=raw, market_move=market_move,
+                     name_bias=bias, extended=extended)
             today.slices[sym] += 1
             today.first_entry.setdefault(sym, now)
             placed = True
@@ -219,6 +255,8 @@ def run(broker: Broker, once: bool) -> None:
     current_day: date = datetime.now(ET).date()
     day: TradingDay | None = broker.trading_day(current_day)
     earnings.refresh(SYMBOLS, current_day)
+    db.init()
+    books_closed: date | None = None
 
     hours = (f"{config.PRE_MARKET_HOURS_BEFORE_OPEN:g}h before the open to {config.AFTER_HOURS_HOURS_AFTER_CLOSE:g}h after the close"
              if config.EXTENDED_HOURS else "regular hours only")
@@ -263,6 +301,9 @@ def run(broker: Broker, once: bool) -> None:
                 earnings.refresh(SYMBOLS, current_day)
 
             if day is None or now >= day.end:
+                if day is not None and books_closed != current_day:
+                    close_the_books(broker, current_day)
+                    books_closed = current_day
                 if day is not None and broker.positions():
                     log.warning("Still holding positions after the day ended; they carry to the next session")
                 nxt = broker.next_trading_day(current_day)
@@ -282,7 +323,8 @@ def run(broker: Broker, once: bool) -> None:
             if minutes_to_end <= config.FLATTEN_MINUTES_BEFORE_CLOSE:
                 pending, _ = broker.pending_orders(now)
                 prices = broker.snapshots(SYMBOLS, current_day, now)
-                left = broker.flatten("end of day", prices, pending, extended)
+                left, closed = broker.flatten("end of day", prices, pending, extended)
+                journal_exits(closed, "end_of_day", today, prices, 0.0, now, extended)
                 if once:
                     return
                 # retry every scan while limits are working; once flat, sleep past the end of the day

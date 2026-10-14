@@ -2,3 +2,4 @@ alpaca-py>=0.40
 python-dotenv>=1.0
 yfinance>=0.2.50
 anthropic>=1.13
+psycopg[binary]>=3.2

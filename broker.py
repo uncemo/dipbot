@@ -263,15 +263,24 @@ class Broker:
         except APIError as e:
             log.warning(f"{symbol}: close failed: {e}")
 
+    def fills(self, day: date):
+        """All filled orders for a New York day, for the trade journal."""
+        start = datetime.combine(day, datetime.min.time(), tzinfo=ET)
+        req = GetOrdersRequest(status=QueryOrderStatus.CLOSED, after=start, limit=500)
+        return [o for o in self.trading.get_orders(req) if o.filled_at is not None
+                and o.filled_at.astimezone(ET).date() == day]
+
     def flatten(self, reason: str, prices: dict[str, tuple[float, float]], pending: set[str],
-                extended: bool = False) -> int:
+                extended: bool = False) -> tuple[int, list[tuple[Position, float]]]:
         """
         Close every open position that has no working exit order. Returns how
-        many are still open, so the caller keeps retrying until the day ends.
+        many are still open (so the caller keeps retrying until the day ends)
+        and the (position, price) pairs it just sent exits for.
         """
         held = self.positions()
         if not held:
-            return 0
+            return 0, []
+        closed = []
         todo = [s for s in held if s not in pending]
         if todo:
             log.info(f"Flattening {len(todo)} position(s): {reason}")
@@ -284,4 +293,5 @@ class Broker:
                 if extended:
                     log.warning(f"{sym}: no fresh price; closing with a limit off the last trade {price:.2f}")
             self.exit(sym, reason, price, extended)
-        return len(held)
+            closed.append((held[sym], price))
+        return len(held), closed
