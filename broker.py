@@ -19,7 +19,7 @@ from alpaca.data.historical import StockHistoricalDataClient
 from alpaca.data.requests import StockBarsRequest, StockSnapshotRequest
 from alpaca.data.timeframe import TimeFrame
 from alpaca.trading.client import TradingClient
-from alpaca.trading.enums import OrderSide, QueryOrderStatus, TimeInForce
+from alpaca.trading.enums import OrderSide, OrderStatus, QueryOrderStatus, TimeInForce
 from alpaca.trading.requests import GetCalendarRequest, GetOrdersRequest, LimitOrderRequest, MarketOrderRequest
 
 import config
@@ -194,7 +194,9 @@ class Broker:
         pending, cancelled = set(), 0
         for o in open_orders:
             age = (now - o.submitted_at).total_seconds()
-            if age > config.STALE_ORDER_SECONDS:
+            if o.status == OrderStatus.PENDING_CANCEL:
+                pending.add(o.symbol)       # cancel already asked for; Alpaca takes a few seconds to confirm
+            elif age > config.STALE_ORDER_SECONDS:
                 log.info(f"CANCEL {o.symbol} {o.side.value} limit unfilled after {age:.0f}s ({o.client_order_id})")
                 try:
                     self.trading.cancel_order_by_id(o.id)
