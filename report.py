@@ -33,12 +33,14 @@ def show_day(cur, day: date) -> None:
         print(f"{sym:5} {side:5} {sl:>2} {float(cost):>9,.0f} {float(avg):>8.2f} {float(px) if px else 0:>8.2f} "
               f"{float(pnl) if pnl is not None else 0:>+8.2f} {float(pct) if pct is not None else 0:>+6.2f}%  "
               f"{(reason or '-'):11} {t0.astimezone(ET):%H:%M} {t1.astimezone(ET).strftime('%H:%M') if t1 else 'open ':5} "
-              f"{float(held) if held else 0:>5.0f}  {risk if risk is not None else '-':>4} {float(bias) if bias is not None else 0:+.1f}")
+              f"{float(held) if held else 0:>5.0f}  {risk if risk is not None else '-':>4} {f'{float(bias):+.1f}' if bias is not None else '-'}")
     print(f"{'':5} {'':5} {'':>2} {'':>9} {'':>8} {'total':>8} {total:>+8.2f}")
     cur.execute("select start_equity, end_equity, pnl_pct, trades, wins from days where day=%s", (day,))
     d = cur.fetchone()
-    if d:
+    if d and float(d[0]) > 0:
         print(f"equity {float(d[0]):,.0f} -> {float(d[1]):,.0f}  ({float(d[2]):+.2f}%)  wins {d[4]}/{d[3]}")
+    elif d:
+        print(f"wins {d[4]}/{d[3]}  (backfilled from Alpaca: no equity record, no reasons or dials for this day)")
     cur.execute("select count(*), count(distinct symbol) from events where day=%s and kind='skip'", (day,))
     n, names = cur.fetchone()
     if n:
