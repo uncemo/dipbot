@@ -25,6 +25,14 @@ RISK = 2
 # per-name tilts in watchlist.py and the automatic S&P tape read below.
 BIAS = 0.0
 
+# The bias meter: let the bot set BIAS itself. At each of these New York
+# times it reads SPY/QQQ trend, watchlist breadth and market-wide headlines,
+# asks Claude for a lean between -1 and +1, and uses that as BIAS until the
+# next reading (capped at +/- BIAS_METER_MAX). BIAS above is the fallback.
+BIAS_METER = True
+BIAS_METER_TIMES = ["07:45", "11:30", "14:30"]
+BIAS_METER_MAX = 0.75
+
 _RISK_LEVELS = {       # per-name % of equity, max open names, daily stop %
     1: (5.0, 4, 0.50),
     2: (10.0, 6, 0.95),

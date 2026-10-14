@@ -23,6 +23,7 @@ from datetime import date, datetime
 from dotenv import load_dotenv
 from alpaca.data.historical.news import NewsClient
 
+import bias_meter
 import config
 import db
 import earnings
@@ -110,7 +111,8 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
             log.warning(f"no quote for {config.MARKET_SYMBOL}; using raw moves this scan")
 
     # S&P tape: trades fighting a strong tape get a smaller budget (or none)
-    long_mult, short_mult = strategy.direction_bias(config.BIAS)      # the BIAS dial
+    bias_now, _ = bias_meter.current()                                 # the BIAS dial, or the meter's reading
+    long_mult, short_mult = strategy.direction_bias(bias_now)
     if config.MARKET_BIAS_SYMBOL or config.MARKET_BIAS_MANUAL:
         sp_move = strategy.pct_change(*prices[config.MARKET_BIAS_SYMBOL]) if config.MARKET_BIAS_SYMBOL in prices else 0.0
         tape_long, tape_short = strategy.market_bias(sp_move, config.MARKET_BIAS_MANUAL)
@@ -130,7 +132,7 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
             pnl = strategy.pct_change(price, pos.avg_entry) * (-1 if pos.side == "short" else 1)
             broker.exit(sym, f"{reason} {pnl:+.2f}% on avg entry {pos.avg_entry:.2f}", price, extended)
             db.event("exit", now, sym, pos.side, today.slices[sym], pos.market_value, price, reason.split(" ")[0],
-                     strategy.pct_change(price, prev_close), market_move, extended=extended)
+                     strategy.pct_change(price, prev_close), market_move, extended=extended, bias=bias_now)
             held.pop(sym)
             today.exited.add(sym)
             today.slices[sym] = 0
@@ -152,7 +154,7 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
                         f"{', closing everything' if config.DAILY_LOSS_FLATTEN else ''}")
             today.halted = True
             db.event("halt", now, reason=f"daily loss {strategy.pct_change(equity, acct.day_start_equity):+.2f}%",
-                     extended=extended)
+                     extended=extended, bias=bias_now)
         if config.DAILY_LOSS_FLATTEN and held:
             left, closed = broker.flatten("daily loss limit", prices, pending, extended)
             journal_exits(closed, "daily_loss", today, prices, market_move, now, extended)
@@ -195,14 +197,14 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
                 log.info(f"SKIP  {sym} {raw:+.1f}% but earnings blackout today")
                 skip_news.add(sym)
                 db.event("skip", now, sym, side, reason="earnings blackout", day_move=raw, market_move=market_move,
-                         name_bias=bias, extended=extended)
+                         name_bias=bias, extended=extended, bias=bias_now)
                 continue
             justified = move_is_justified(news_client, sym, side)
             if justified:
                 log.info(f"SKIP  {sym} {raw:+.1f}% but {justified}")
                 skip_news.add(sym)
                 db.event("skip", now, sym, side, reason=justified, day_move=raw, market_move=market_move,
-                         name_bias=bias, extended=extended)
+                         name_bias=bias, extended=extended, bias=bias_now)
                 continue
 
         # add exactly one slice per scan, so a gap straight to -8% still gets averaged in over a few minutes
@@ -222,7 +224,7 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
                  f"tp ~{tp:.1f}%  stop at {strategy.stop_move_pct(step):.1f}%")
         if broker.add_slice(sym, side, dollars, price, have + 1, name_budget, extended):
             db.event("entry", now, sym, side, have + 1, dollars, price, day_move=raw, market_move=market_move,
-                     name_bias=bias, extended=extended)
+                     name_bias=bias, extended=extended, bias=bias_now)
             today.slices[sym] += 1
             today.first_entry.setdefault(sym, now)
             placed = True
@@ -257,12 +259,18 @@ def run(broker: Broker, once: bool) -> None:
     earnings.refresh(SYMBOLS, current_day)
     db.init()
     books_closed: date | None = None
+    if config.BIAS_METER:
+        saved = db.last_bias_today(current_day)
+        if saved:
+            bias_meter.restore(*saved)
+            log.info(f"Bias meter: today's last reading {saved[0]:+.2f} restored ({saved[1]})")
+        log.info(f"Bias meter on: reads at {', '.join(config.BIAS_METER_TIMES)} ET, capped at +/-{config.BIAS_METER_MAX:g}")
 
     hours = (f"{config.PRE_MARKET_HOURS_BEFORE_OPEN:g}h before the open to {config.AFTER_HOURS_HOURS_AFTER_CLOSE:g}h after the close"
              if config.EXTENDED_HOURS else "regular hours only")
     log.info(f"RISK {config.RISK}: {config.PER_NAME_PCT_OF_EQUITY:g}% of equity per name, "
              f"max {config.MAX_OPEN_POSITIONS} names, daily stop {config.MAX_DAILY_LOSS_PCT:g}%"
-             f"{' (closes everything)' if config.DAILY_LOSS_FLATTEN else ''}.  BIAS {config.BIAS:+g}"
+             f"{' (closes everything)' if config.DAILY_LOSS_FLATTEN else ''}.  BIAS {config.BIAS:+g}{' (fallback; meter sets it)' if config.BIAS_METER else ''}"
              f" ({'longs only' if config.BIAS >= 1 else 'shorts only' if config.BIAS <= -1 else 'neutral' if config.BIAS == 0 else 'tilted'})")
     log.info(f"Started. {len(SYMBOLS)} names, {strategy.ladder_levels()} ladder levels, "
              f"shorts {'on' if config.SHORTS_ENABLED else 'off'}, moves vs {config.MARKET_SYMBOL or 'nothing'}, "
@@ -331,6 +339,8 @@ def run(broker: Broker, once: bool) -> None:
                 time.sleep(wait if left else minutes_to_end * 60 + 60)
                 continue
 
+            if bias_meter.due(now):
+                bias_meter.maybe_update(broker, news_client, SYMBOLS, now, journal=db.event)
             settling = day.minutes_since_session_start(now) < config.SKIP_FIRST_MINUTES
             if scan(broker, news_client, today, skip_news, now, extended, entries=not settling):
                 wait = config.CHECK_AFTER_ENTRY_SECONDS   # a slice went in: come straight back for the next one

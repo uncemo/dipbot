@@ -224,6 +224,30 @@ def test_round_trips_from_fills():
     assert abs(a1["pnl"] - 10.0) < 1e-9 and abs(a2["pnl"] + 10.0) < 1e-9
 
 
+def test_bias_meter_schedule():
+    import bias_meter
+    from datetime import timezone
+    config.BIAS_METER, config.BIAS_METER_TIMES = True, ["07:45", "11:30", "14:30"]
+    bias_meter._last_run, bias_meter._value = None, None
+    at = lambda h, m: datetime(2026, 10, 15, h, m, tzinfo=ET)
+    assert not bias_meter.due(at(7, 30))                 # before the first slot
+    assert bias_meter.due(at(7, 46))                     # first slot passed, never run
+    bias_meter._last_run = at(7, 46)
+    assert not bias_meter.due(at(9, 0))                  # done for that slot
+    assert bias_meter.due(at(11, 31))                    # second slot
+    bias_meter._last_run = at(11, 31)
+    assert not bias_meter.due(at(14, 29)) and bias_meter.due(at(14, 30))
+    # the dial: config.BIAS until a reading exists, then the reading
+    config.BIAS = 0.3
+    assert bias_meter.current() == (0.3, "manual")
+    bias_meter.restore(-0.25, "test", at(11, 31))
+    assert bias_meter.current() == (-0.25, "test")
+    config.BIAS_METER = False
+    assert bias_meter.current() == (0.3, "manual")       # meter off: the manual dial rules
+    config.BIAS_METER, config.BIAS = True, 0.0
+    bias_meter._last_run, bias_meter._value = None, None
+
+
 def test_limit_prices_cross_the_spread():
     from alpaca.trading.enums import OrderSide
     config.EXTENDED_HOURS_LIMIT_SLIP_PCT = 0.3
@@ -244,6 +268,7 @@ if __name__ == "__main__":
     test_trading_day_windows()
     test_limit_prices_cross_the_spread()
     test_round_trips_from_fills()
+    test_bias_meter_schedule()
     test_market_bias()
     test_dials()
     test_watchlist_biases()

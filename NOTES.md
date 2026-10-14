@@ -100,6 +100,14 @@ reversal or a stop, never hold overnight. The judgement lives in the watchlist
   "Postgres", DATABASE_URL referenced into dipbot): events live, trades from
   real fills at end of day, report.py to read it.
 
+- 14 Oct, later: bias meter (`bias_meter.py`). Three readings a day from
+  Claude on SPY/QQQ 5d/20d trend, watchlist breadth and market headlines,
+  capped +/-0.75, journaled as kind='bias', restored from the journal after a
+  restart. First live probe at 12:40 ET read -0.25 ("QQQ down 2.1% over 5
+  days ... Hormuz ship sinking adds risk ... lean only mildly short").
+  Fixed a cache bug it exposed: prev_closes cached only the first symbol set
+  of the day; now merges per symbol.
+
 ## Account route (from the research)
 
 - Prop firm funded accounts that allow bots are almost all futures or FX

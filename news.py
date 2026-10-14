@@ -96,27 +96,35 @@ Reply with exactly one line, nothing else:
   NO"""
 
 
+def claude_client():
+    """The shared Anthropic client, or None (with one warning) if it cannot be made."""
+    global _claude, _claude_warned
+    try:
+        import anthropic
+    except ImportError:
+        if not _claude_warned:
+            log.warning("anthropic package not installed; Claude checks skipped")
+            _claude_warned = True
+        return None
+    if _claude is None:
+        if not os.environ.get("ANTHROPIC_API_KEY"):
+            if not _claude_warned:
+                log.warning("ANTHROPIC_API_KEY not set; Claude checks skipped")
+                _claude_warned = True
+            return None
+        _claude = anthropic.Anthropic(timeout=30.0, max_retries=1)
+    return _claude
+
+
 def classify_with_claude(symbol: str, side: str, headlines: list[str]) -> str | None:
     """
     Ask Claude whether the headlines contain a concrete reason for the move.
     Returns a short reason string if they do (so we should NOT fade the move), else None.
     Any failure returns None: the keyword layer already ran, and a down API must never block the loop.
     """
-    global _claude, _claude_warned
-    try:
-        import anthropic
-    except ImportError:
-        if not _claude_warned:
-            log.warning("anthropic package not installed; Claude news check skipped")
-            _claude_warned = True
+    import anthropic
+    if claude_client() is None:
         return None
-    if _claude is None:
-        if not os.environ.get("ANTHROPIC_API_KEY"):
-            if not _claude_warned:
-                log.warning("ANTHROPIC_API_KEY not set; Claude news check skipped")
-                _claude_warned = True
-            return None
-        _claude = anthropic.Anthropic(timeout=20.0, max_retries=1)
 
     direction = "falling" if side == "long" else "rising"
     user = (f"{symbol} is {direction} sharply today. Headlines from the last {config.NEWS_LOOKBACK_HOURS} hours, "

@@ -92,21 +92,25 @@ class Broker:
         """
         Yesterday's regular-session close per name, from daily bars, by date.
         The snapshot's previous_daily_bar cannot be trusted for this: before the
-        open it still points two sessions back.
+        open it still points two sessions back. Cached per day; symbols not yet
+        seen today are fetched and merged, so different callers can share it.
         """
         if self._prev_close_day != today:
+            self._prev_close, self._prev_close_day = {}, today
+        missing = [s for s in symbols if s not in self._prev_close]
+        if missing:
             start = datetime.combine(today - timedelta(days=10), datetime.min.time(), tzinfo=ET)
-            bars = self.data.get_stock_bars(StockBarsRequest(symbol_or_symbols=symbols, timeframe=TimeFrame.Day,
+            bars = self.data.get_stock_bars(StockBarsRequest(symbol_or_symbols=missing, timeframe=TimeFrame.Day,
                                                              start=start, feed=self.feed))
-            closes = {}
-            for sym in symbols:
+            none = []
+            for sym in missing:
                 before = [b for b in bars.data.get(sym, []) if b.timestamp.astimezone(ET).date() < today]
                 if before:
-                    closes[sym] = float(max(before, key=lambda b: b.timestamp).close)
-            self._prev_close, self._prev_close_day = closes, today
-            missing = sorted(set(symbols) - set(closes))
-            if missing:
-                log.warning(f"no previous close for {', '.join(missing)}; skipping them today")
+                    self._prev_close[sym] = float(max(before, key=lambda b: b.timestamp).close)
+                else:
+                    none.append(sym)
+            if none:
+                log.warning(f"no previous close for {', '.join(none)}; skipping them today")
         return self._prev_close
 
     def snapshots(self, symbols: list[str], today: date, now: datetime) -> dict[str, tuple[float, float]]:

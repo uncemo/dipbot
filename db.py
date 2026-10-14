@@ -136,14 +136,33 @@ def init() -> None:
 def event(kind: str, ts: datetime, symbol: str | None = None, side: str | None = None, slice_no: int | None = None,
           dollars: float | None = None, price: float | None = None, reason: str | None = None,
           day_move: float | None = None, market_move: float | None = None, name_bias: float | None = None,
-          extended: bool | None = None, day: date | None = None) -> None:
+          extended: bool | None = None, day: date | None = None, bias: float | None = None) -> None:
     from sessions import ET
+    if bias is None:
+        bias = config.BIAS
     _run(
         "insert into events (ts, day, symbol, kind, side, slice_no, dollars, price, reason, day_move, market_move, "
         "risk, bias, name_bias, extended) values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
         (ts, day or ts.astimezone(ET).date(), symbol, kind, side, slice_no, dollars, price, reason, day_move,
-         market_move, config.RISK, config.BIAS, name_bias, extended),
+         market_move, config.RISK, bias, name_bias, extended),
     )
+
+
+def last_bias_today(day: date):
+    """(bias, reason, ts) of today's latest meter reading, or None. Lets a restart keep the reading."""
+    if not enabled():
+        return None
+    conn = _connect()
+    if conn is None:
+        return None
+    try:
+        with conn.cursor() as cur:
+            cur.execute("select bias, reason, ts from events where day=%s and kind='bias' order by ts desc limit 1", (day,))
+            row = cur.fetchone()
+            return (float(row[0]), row[1] or "", row[2]) if row else None
+    except Exception as e:
+        log.warning(f"journal read failed ({e})")
+        return None
 
 
 # ---------- end of day: real fills from Alpaca ----------

@@ -38,7 +38,12 @@ Two dials at the top of `config.py` do the day-to-day steering. `RISK`, 1 to
 6, sets the per-name budget (5/10/20/30/40/50% of equity), the cap on open
 names (4/6/6/8/10/20) and the daily stop (0.5/0.95/1.5/1.95/3/5%, which
 closes everything when hit). `BIAS`, -1 to +1, tilts the book: +1 longs only, -1 shorts only, +0.5
-shorts at half size. Everything below those in the file is advanced.
+shorts at half size. With `BIAS_METER` on (default) the bot sets BIAS itself:
+at 7:45, 11:30 and 14:30 ET it reads SPY/QQQ trend, watchlist breadth and the
+market-wide headlines, asks Claude for a lean, caps it at +/-0.75 and uses
+that until the next reading; the manual BIAS is the fallback. Every reading
+is logged ("BIAS METER -0.25 (lean short): ...") and journaled. Everything
+below those in the file is advanced.
 
 Money: each name may use at most `PER_NAME_PCT_OF_EQUITY` of the account,
 set by `RISK` (10%, so $10,000 on a $100k paper account at RISK 2; Alpaca's
