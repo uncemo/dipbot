@@ -18,7 +18,7 @@ Per-name step sizes live in watchlist.py, not here.
 #
 # (all as % of account equity; *a full ladder hitting the 3% max loss)
 # The daily stop closes everything open and takes no new trades for the day.
-RISK = 2
+RISK = 5
 
 # BIAS, -1 to +1. Direction. +1 longs only, -1 shorts only, 0 neutral;
 # +0.5 gives shorts half the money, -0.5 gives longs half. Stacks with the
