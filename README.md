@@ -60,8 +60,8 @@ average entry sits 4% below the close, the target is +1.2% on the whole
 position. Shorts are the mirror image on the way up.
 
 Risk limits (`config.py`, each `None` to switch off): `MAX_DAILY_LOSS_PCT`
-stops new entries once the day is down that much (3% by default, exits and
-the flatten still run); `MAX_POSITION_LOSS_PCT` closes any position down that
+stops new entries once the day is down that much, open P&L included (1% by
+default), and with `DAILY_LOSS_FLATTEN` closes everything open at that moment; `MAX_POSITION_LOSS_PCT` closes any position down that
 much on its own P&L, regardless of the ladder; `MAX_GROSS_EXPOSURE_PCT` and
 `MAX_NET_EXPOSURE_PCT` cap total and long-minus-short exposure as a share of
 equity; `STALE_POSITION_MINUTES` closes a position still at one slice after

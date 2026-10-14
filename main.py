@@ -119,9 +119,17 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
         return False
     if strategy.daily_loss_hit(equity, acct.day_start_equity):
         if not today.halted:
-            log.warning(f"Daily loss limit hit: equity ${equity:,.0f} vs ${acct.day_start_equity:,.0f} at the start; "
-                        f"no new slices today")
+            log.warning(f"Daily loss limit hit: equity ${equity:,.0f} vs ${acct.day_start_equity:,.0f} at the start "
+                        f"({strategy.pct_change(equity, acct.day_start_equity):+.2f}%); no new slices today"
+                        f"{', closing everything' if config.DAILY_LOSS_FLATTEN else ''}")
             today.halted = True
+        if config.DAILY_LOSS_FLATTEN and held:
+            left = broker.flatten("daily loss limit", prices, pending, extended)
+            for sym in list(held):
+                today.exited.add(sym)
+                today.slices[sym] = 0
+                today.first_entry.pop(sym, None)
+            held = {} if left == 0 else held
         log.info(f"equity ${equity:,.0f}  cash ${acct.cash:,.0f}  buying power ${buying_power:,.0f}  open {len(held)}  HALTED")
         return False
 

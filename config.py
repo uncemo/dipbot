@@ -14,10 +14,12 @@ MAX_OPEN_POSITIONS = 8             # never hold more than this many names at onc
                                    # (8 x 40% = 320% of equity at full ladders, inside the 400% buying power)
 
 # ---- risk (None = off) ----
-# Daily kill switch: once equity is this far below where it started the day
-# (Alpaca's last_equity, so it survives restarts), no new slices for the rest
-# of the day. Exits and the end-of-day flatten still run.
-MAX_DAILY_LOSS_PCT = 3.0
+# Daily kill switch: once equity (open P&L included) is this far below where
+# it started the day (Alpaca's last_equity, so it survives restarts), no new
+# slices for the rest of the day, and with DAILY_LOSS_FLATTEN everything open
+# is closed at once so the day cannot get worse.
+MAX_DAILY_LOSS_PCT = 1.0
+DAILY_LOSS_FLATTEN = True
 # Per-position hard stop on the position's OWN P&L from average entry, on top
 # of the ladder stop. 3.0 would have capped a full META ladder at ~$1,200.
 MAX_POSITION_LOSS_PCT = 3.0
