@@ -52,9 +52,7 @@ WATCHLIST: dict[str, Name] = {
     "ARM": n(3.0),
     "MU": n(2.5),
     # software / cloud
-    "CRM": n(2.0),
     "ORCL": n(2.0),
-    "NOW": n(2.0),
     "PLTR": n(3.0),
     "SNOW": n(3.0),
     "SHOP": n(2.5),
@@ -70,7 +68,7 @@ ALIASES: dict[str, list[str]] = {
     "AAPL": ["Apple"], "MSFT": ["Microsoft"], "GOOGL": ["Google", "Alphabet"], "AMZN": ["Amazon"],
     "META": ["Meta", "Facebook"], "NVDA": ["Nvidia"], "TSLA": ["Tesla"],
     "AMD": ["AMD", "Advanced Micro"], "AVGO": ["Broadcom"], "TSM": ["TSMC", "Taiwan Semi"], "ARM": ["Arm Holdings", "Arm"],
-    "MU": ["Micron"], "CRM": ["Salesforce"], "ORCL": ["Oracle"], "NOW": ["ServiceNow"], "PLTR": ["Palantir"],
+    "MU": ["Micron"], "ORCL": ["Oracle"], "PLTR": ["Palantir"],
     "SNOW": ["Snowflake"], "SHOP": ["Shopify"], "NBIS": ["Nebius"], "CRWV": ["CoreWeave"],
 }
 
