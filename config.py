@@ -121,6 +121,7 @@ PRE_MARKET_HOURS_BEFORE_OPEN = 1.5
 AFTER_HOURS_HOURS_AFTER_CLOSE = 1.0
 EXTENDED_HOURS_LIMIT_SLIP_PCT = 0.3   # buy limit = ask x 1.003, sell limit = bid x 0.997: crosses the spread so it fills
 MAX_PRICE_AGE_SECONDS = 120           # no trade or two-sided quote this recent -> no price -> name skipped this scan
+MARKET_PRICE_MAX_AGE_SECONDS = 900    # the index (QQQ) trades thinly on IEX pre-market: accept a print up to 15 min old for it
 MAX_SPREAD_PCT = 1.0                  # a quote wider than this means no real market: skip the name
 STALE_ORDER_SECONDS = 60              # an unfilled limit order older than this is cancelled and the ladder recounted
 

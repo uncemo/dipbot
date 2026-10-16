@@ -95,7 +95,7 @@ def main() -> None:
                 for reason, c, p in cur.fetchall():
                     print(f"  {(reason or '-'):12} {c:>3}  {float(p):+,.2f}")
         else:
-            show_day(cur, date.fromisoformat(args[0]) if args else today)
+            show_day(cur, date.fromisoformat(args[0]) if args and args[0] != "today" else today)
 
 
 if __name__ == "__main__":

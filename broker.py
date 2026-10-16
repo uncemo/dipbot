@@ -122,12 +122,14 @@ class Broker:
         """
         prev = self.prev_closes(symbols, today)
         snaps = self.data.get_stock_snapshot(StockSnapshotRequest(symbol_or_symbols=symbols, feed=self.feed))
-        max_age = timedelta(seconds=config.MAX_PRICE_AGE_SECONDS)
         out = {}
         self.book = {}
         for sym, s in snaps.items():
             if sym not in prev:
                 continue
+            # the index is only a yardstick, never traded, so an older print is better than none
+            max_age = timedelta(seconds=config.MARKET_PRICE_MAX_AGE_SECONDS if sym == config.MARKET_SYMBOL
+                                else config.MAX_PRICE_AGE_SECONDS)
             q = s.latest_quote
             quote_ok = (q is not None and q.bid_price > 0 and q.ask_price >= q.bid_price
                         and (q.ask_price - q.bid_price) / q.bid_price * 100 <= config.MAX_SPREAD_PCT)

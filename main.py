@@ -104,11 +104,15 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
 
     # index move of the day; everything below is measured in excess of it
     market_move = 0.0
+    why_no_entries = f"session just started, no new slices for {config.SKIP_FIRST_MINUTES} min"
     if config.MARKET_SYMBOL:
         if config.MARKET_SYMBOL in prices:
             market_move = strategy.pct_change(*prices[config.MARKET_SYMBOL])
         else:
-            log.warning(f"no quote for {config.MARKET_SYMBOL}; using raw moves this scan")
+            # without the index we cannot tell a name's own move from the market's: exits only this scan
+            log.warning(f"no {config.MARKET_SYMBOL} price in the last {config.MARKET_PRICE_MAX_AGE_SECONDS // 60} min; "
+                        f"no new slices this scan")
+            entries, why_no_entries = False, f"no {config.MARKET_SYMBOL} price"
 
     # S&P tape: trades fighting a strong tape get a smaller budget (or none)
     bias_now, _ = bias_meter.current()                                 # the BIAS dial, or the meter's reading
@@ -144,8 +148,7 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
 
     # 2. entries and add-ons, unless the session just started or the day's loss limit has been hit
     if not entries:
-        log.info(f"Session just started: exits only, no new slices for {config.SKIP_FIRST_MINUTES} min  "
-                 f"equity ${equity:,.0f}  open {len(held)}")
+        log.info(f"Exits only this scan ({why_no_entries})  equity ${equity:,.0f}  open {len(held)}")
         return False
     if strategy.daily_loss_hit(equity, acct.day_start_equity):
         if not today.halted:
