@@ -150,7 +150,7 @@ Alpaca's real fills into `trades` and writes the day's equity line to `days`.
 git init
 git add .
 git commit -m "dipbot foundation"
-gh repo create dipbot --private --source=. --push    # or create it on github.com and git remote add origin ...
+gh repo create dipbot --source=. --push              # or create it on github.com and git remote add origin ...
 ```
 
 `.env` and `trades.log` are gitignored. Never commit keys.
