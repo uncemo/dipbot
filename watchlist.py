@@ -54,6 +54,7 @@ WATCHLIST: dict[str, Name] = {
     "INTC": n(2.5),
     "MRVL": n(3.0),
     # software / cloud
+    "PLTR": n(3.0),
     "SNOW": n(3.0),
     "SHOP": n(2.5),
     # AI infra: wild
@@ -70,7 +71,7 @@ ALIASES: dict[str, list[str]] = {
     "META": ["Meta", "Facebook"], "NVDA": ["Nvidia"], "TSLA": ["Tesla"],
     "AMD": ["AMD", "Advanced Micro"], "AVGO": ["Broadcom"], "TSM": ["TSMC", "Taiwan Semi"], "ARM": ["Arm Holdings", "Arm"],
     "MU": ["Micron"], "INTC": ["Intel"], "MRVL": ["Marvell"],
-    "SNOW": ["Snowflake"], "SHOP": ["Shopify"], "NBIS": ["Nebius"],
+    "PLTR": ["Palantir"], "SNOW": ["Snowflake"], "SHOP": ["Shopify"], "NBIS": ["Nebius"],
     "ANT": ["Anthropic"], "SPCX": ["SpaceX", "Space Exploration"],
 }
 

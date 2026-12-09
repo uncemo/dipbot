@@ -48,10 +48,12 @@ DAILY_LOSS_FLATTEN = True          # when the daily stop hits, close everything 
 
 # ================== ADVANCED: usually leave alone ==================
 # The three values above can be overridden here if you must, e.g.
-# MAX_OPEN_POSITIONS = 10. Alpaca gives 4x day-trading buying power and the
-# bot checks buying power before every slice, so RISK 5 (10 x 40% = 400%)
-# just fits and RISK 6 will run out of buying power before it runs out of
-# names; a real account needs margin for anything over 100%.
+# MAX_OPEN_POSITIONS = 10. The bot checks buying power before every slice, so
+# a level that exceeds the account's margin just runs out of buying power
+# before it runs out of names: with 2x margin (the current paper account)
+# RISK 4 (8 x 30% = 240%) is the last level that fully fits; with 4x
+# day-trading buying power RISK 5 (10 x 40% = 400%) just fits and RISK 6 is
+# capped by buying power; a real account needs margin for anything over 100%.
 
 # ---- risk (None = off) ----
 # Per-position hard stop on the position's OWN P&L from average entry, on top

@@ -46,8 +46,10 @@ is logged ("BIAS METER -0.25 (lean short): ...") and journaled. Everything
 below those in the file is advanced.
 
 Money: each name may use at most `PER_NAME_PCT_OF_EQUITY` of the account,
-set by `RISK` (10%, so $10,000 on a $100k paper account at RISK 2; Alpaca's
-4x day-trading buying power covers RISK 5). Buying power is checked before every slice. That budget is split into
+set by `RISK` (10%, so $10,000 per name on a $100k account at RISK 2). Buying
+power is checked before every slice, so a RISK level beyond the account's margin
+(2x on a plain paper account, 4x with day-trading buying power) simply stops
+adding names when the margin runs out. That budget is split into
 seven slices `TRANCHE_FRACTIONS = [0.20, 0.16, 0.15, 0.14, 0.13, 0.12, 0.10]`.
 The first is bought one step down, then one more every half step. Slices are
 front-loaded: most moves revert after one to three levels, so that is where
