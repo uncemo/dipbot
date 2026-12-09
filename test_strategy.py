@@ -95,8 +95,8 @@ def test_news_keywords():
     assert keyword_hit(["Micron sued over memory patents"], config.NEGATIVE_KEYWORDS, "MU")
     assert keyword_hit(["Judge dismisses case against Micron"], config.NEGATIVE_KEYWORDS, "MU") is None
     assert keyword_hit(["New tariffs hit Micron"], config.NEGATIVE_KEYWORDS, "MU")          # word-start: tariff -> tariffs
-    assert keyword_hit(["Snowflake Agrees To Acquire AI-Powered Analytics Platform Loops"], config.POSITIVE_KEYWORDS, "SNOW") is None
-    assert keyword_hit(["Snowflake agrees to be acquired by Microsoft"], config.POSITIVE_KEYWORDS, "SNOW")
+    assert keyword_hit(["Palantir Agrees To Acquire AI-Powered Analytics Platform Loops"], config.POSITIVE_KEYWORDS, "PLTR") is None
+    assert keyword_hit(["Palantir agrees to be acquired by Microsoft"], config.POSITIVE_KEYWORDS, "PLTR")
     # a headline about the company must actually name it for the keyword layer to count
     assert mentions("Micron shares fall after downgrade", "MU") and mentions("MU downgraded", "MU")
     assert not mentions("Samsung downgraded on memory glut", "MU")

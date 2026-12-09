@@ -55,8 +55,6 @@ WATCHLIST: dict[str, Name] = {
     "MRVL": n(3.0),
     # software / cloud
     "PLTR": n(3.0),
-    "SNOW": n(3.0),
-    "SHOP": n(2.5),
     # AI infra: wild
     "NBIS": n(4.0),   # Nebius
     "ANT": n(4.0),    # Anthropic, listed Nov 2026: ~6% average daily move so far
@@ -71,7 +69,7 @@ ALIASES: dict[str, list[str]] = {
     "META": ["Meta", "Facebook"], "NVDA": ["Nvidia"], "TSLA": ["Tesla"],
     "AMD": ["AMD", "Advanced Micro"], "AVGO": ["Broadcom"], "TSM": ["TSMC", "Taiwan Semi"], "ARM": ["Arm Holdings", "Arm"],
     "MU": ["Micron"], "INTC": ["Intel"], "MRVL": ["Marvell"],
-    "PLTR": ["Palantir"], "SNOW": ["Snowflake"], "SHOP": ["Shopify"], "NBIS": ["Nebius"],
+    "PLTR": ["Palantir"], "NBIS": ["Nebius"],
     "ANT": ["Anthropic"], "SPCX": ["SpaceX", "Space Exploration"],
 }
 
