@@ -29,11 +29,11 @@ from watchlist import ALIASES
 log = logging.getLogger("bot.news")
 
 
-def recent_headlines(news_client: NewsClient, symbol: str) -> list[str]:
-    """Headlines mentioning the symbol in the last NEWS_LOOKBACK_HOURS."""
+def recent_headlines(news_client: NewsClient, symbol: str, hours: int | None = None) -> list[str]:
+    """Headlines tagged with the symbol in the last `hours` (default NEWS_LOOKBACK_HOURS)."""
     req = NewsRequest(
         symbols=symbol,
-        start=datetime.now(timezone.utc) - timedelta(hours=config.NEWS_LOOKBACK_HOURS),
+        start=datetime.now(timezone.utc) - timedelta(hours=hours or config.NEWS_LOOKBACK_HOURS),
         limit=50,
     )
     try:

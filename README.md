@@ -21,6 +21,7 @@ does the mechanical part without panicking.
 | `config.py` | every number: budget per name, slice fractions, take profit, stop, timings, shorts on/off, news keywords |
 | `strategy.py` | the rule itself, as a few tiny pure functions |
 | `news.py` | news filter: keywords first (bad news blocks longs, good news blocks shorts), then Claude reads the headlines if the keywords found nothing |
+| `bias_meter.py`, `news_lean.py` | Claude reads the market three times a day and sets BIAS; and reads each name's own headlines and tilts that name's long/short budget |
 | `earnings.py` | earnings blackout: a name is left alone on its report day and the day after (dates from Yahoo, refreshed daily) |
 | `broker.py` | Alpaca wrapper. Reads positions back from Alpaca so restarts are safe |
 | `main.py` | the loop |
@@ -42,8 +43,14 @@ shorts at half size. With `BIAS_METER` on (default) the bot sets BIAS itself:
 at 7:45, 11:30 and 14:30 ET it reads SPY/QQQ trend, watchlist breadth and the
 market-wide headlines, asks Claude for a lean, caps it at +/-0.75 and uses
 that until the next reading; the manual BIAS is the fallback. Every reading
-is logged ("BIAS METER -0.25 (lean short): ...") and journaled. Everything
-below those in the file is advanced.
+is logged ("BIAS METER -0.25 (lean short): ...") and journaled. On the same
+schedule, with `NEWS_LEAN` on (default), Claude also reads each watchlist name's
+own headlines and gives it a lean between -1 and +1, capped at +/-0.5: good news
+makes that name's dip buys bigger (x1.5 at most) and its spike shorts smaller
+(x0.5), bad news the reverse, no news means 0. The ladder still only fires on a
+price move; the lean changes size and side, never the trigger. Leans are logged
+("NEWS LEAN NVDA +0.50: ...") and journaled, and the entry line shows the one in
+force. Everything below those in the file is advanced.
 
 Money: each name may use at most `PER_NAME_PCT_OF_EQUITY` of the account,
 set by `RISK` (10%, so $10,000 per name on a $100k account at RISK 2). Buying

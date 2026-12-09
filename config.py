@@ -32,6 +32,9 @@ BIAS = 0.0
 BIAS_METER = True
 BIAS_METER_TIMES = ["07:45", "11:30", "14:30"]
 BIAS_METER_MAX = 0.75
+NEWS_LEAN = True                   # Claude also reads each name's own headlines on the same schedule (news_lean.py)
+NEWS_LEAN_MAX = 0.5                # a name's news lean is clamped to +/- this: long budget x(1+lean), short x(1-lean)
+NEWS_LEAN_LOOKBACK_HOURS = 18
 
 _RISK_LEVELS = {       # per-name % of equity, max open names, daily stop %
     1: (5.0, 4, 0.50),

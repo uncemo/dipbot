@@ -24,6 +24,7 @@ from dotenv import load_dotenv
 from alpaca.data.historical.news import NewsClient
 
 import bias_meter
+import news_lean
 import config
 import db
 import earnings
@@ -182,7 +183,9 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
         if side is None or wanted <= have:
             continue
         # biases: the name's own tilt for this side times the S&P tape read; 0 means leave it
-        bias = (name.long * long_mult) if side == "long" else (name.short * short_mult)
+        lean, lean_reason = news_lean.current(sym)                     # this name's own news, from Claude
+        lean_long, lean_short = strategy.news_lean(lean, config.NEWS_LEAN_MAX)
+        bias = (name.long * long_mult * lean_long) if side == "long" else (name.short * short_mult * lean_short)
         if bias <= 0:
             continue
         name_budget = budget * bias
@@ -223,7 +226,8 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
         tp = strategy.take_profit_pct(price, prev_close)
         log.info(f"{side.upper():5} {sym} {raw:+.1f}% on the day, {move:+.1f}% vs {config.MARKET_SYMBOL or 'nothing'} "
                  f"({config.MARKET_SYMBOL or 'index'} {market_move:+.1f}%)  level {have + 1}/{strategy.ladder_levels()} "
-                 f"step {step}%  budget ${name_budget:.0f}{f' (bias x{bias:g})' if bias != 1 else ''}  "
+                 f"step {step}%  budget ${name_budget:.0f}{f' (bias x{bias:.2g})' if bias != 1 else ''}"
+                 f"{f'  news {lean:+.2f}: {lean_reason}' if lean else ''}  "
                  f"tp ~{tp:.1f}%  stop at {strategy.stop_move_pct(step):.1f}%")
         if broker.add_slice(sym, side, dollars, price, have + 1, name_budget, extended):
             db.event("entry", now, sym, side, have + 1, dollars, price, day_move=raw, market_move=market_move,
@@ -247,6 +251,16 @@ def scan(broker: Broker, news_client: NewsClient, today: TodayActivity, skip_new
 def run(broker: Broker, once: bool) -> None:
     key, secret = os.environ["ALPACA_API_KEY"], os.environ["ALPACA_SECRET_KEY"]
     news_client = NewsClient(key, secret)
+    if config.USE_CLAUDE_FOR_NEWS or config.BIAS_METER or config.NEWS_LEAN:
+        import news as news_mod
+        client = news_mod.claude_client()
+        if client is not None:
+            try:
+                client.models.list(limit=1)
+                log.info(f"Claude key OK ({config.CLAUDE_MODEL}): news veto, bias meter and news lean active")
+            except Exception as e:                       # a dead key must be loud: all three Claude features silently degrade
+                log.error(f"Claude key REJECTED ({str(e)[:120]}): news veto falls back to keywords only, "
+                          f"bias meter keeps config.BIAS, news leans stay 0. Replace ANTHROPIC_API_KEY.")
 
     def fresh_day() -> TodayActivity:
         try:
@@ -268,6 +282,15 @@ def run(broker: Broker, once: bool) -> None:
             bias_meter.restore(*saved)
             log.info(f"Bias meter: today's last reading {saved[0]:+.2f} restored ({saved[1]})")
         log.info(f"Bias meter on: reads at {', '.join(config.BIAS_METER_TIMES)} ET, capped at +/-{config.BIAS_METER_MAX:g}")
+    if config.NEWS_LEAN:
+        saved = db.last_news_leans_today(current_day)
+        if saved:
+            news_lean.restore(*saved)
+            tilted = news_lean.active()
+            log.info(f"News lean: today's last reading restored, {len(tilted)} name(s) tilted"
+                     + (": " + ", ".join(f"{s} {v[0]:+.2f}" for s, v in tilted.items()) if tilted else ""))
+        log.info(f"News lean on: Claude reads each name's headlines at the same times, capped at +/-{config.NEWS_LEAN_MAX:g} "
+                 f"(long x{1 + config.NEWS_LEAN_MAX:g} / short x{1 - config.NEWS_LEAN_MAX:g} at most)")
 
     hours = (f"{config.PRE_MARKET_HOURS_BEFORE_OPEN:g}h before the open to {config.AFTER_HOURS_HOURS_AFTER_CLOSE:g}h after the close"
              if config.EXTENDED_HOURS else "regular hours only")
@@ -344,6 +367,8 @@ def run(broker: Broker, once: bool) -> None:
 
             if bias_meter.due(now):
                 bias_meter.maybe_update(broker, news_client, SYMBOLS, now, journal=db.event)
+            if news_lean.due(now):
+                news_lean.maybe_update(news_client, SYMBOLS, now, journal=db.event, market_bias=bias_meter.current()[0])
             settling = day.minutes_since_session_start(now) < config.SKIP_FIRST_MINUTES
             if scan(broker, news_client, today, skip_news, now, extended, entries=not settling):
                 wait = config.CHECK_AFTER_ENTRY_SECONDS   # a slice went in: come straight back for the next one

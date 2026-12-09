@@ -83,6 +83,16 @@ def direction_bias(bias: float) -> tuple[float, float]:
     return 1.0 + min(bias, 0.0), 1.0 - max(bias, 0.0)
 
 
+def news_lean(lean: float, cap: float = 1.0) -> tuple[float, float]:
+    """
+    A name's news lean, -1..+1, as (long multiplier, short multiplier).
+    Good news (+0.5) -> (1.5, 0.5): buy its dips bigger, short its spikes smaller. Bad news the reverse.
+    Clamped to +/- cap first, so a cap of 0.5 keeps every multiplier between 0.5 and 1.5.
+    """
+    lean = max(-cap, min(cap, lean))
+    return 1.0 + lean, 1.0 - lean
+
+
 def market_bias(index_move_pct: float, manual: str | None = None) -> tuple[float, float]:
     """
     (long multiplier, short multiplier) for the day's tape.

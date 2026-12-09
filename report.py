@@ -48,6 +48,15 @@ def show_day(cur, day: date) -> None:
         print(f"skipped {names} name(s):")
         for sym, side, reason in cur.fetchall():
             print(f"  {sym:5} {side:5} {reason[:100]}")
+    cur.execute("select max(ts) from events where day=%s and kind='news_lean' and symbol is not null", (day,))
+    last = cur.fetchone()[0]
+    if last:
+        cur.execute("select symbol, name_bias, reason from events where day=%s and kind='news_lean' and ts=%s "
+                    "order by abs(name_bias) desc", (day, last))
+        rows = cur.fetchall()
+        print(f"news leans at {last.astimezone(ET):%H:%M} ({len(rows)} name(s) tilted):")
+        for sym, lean, reason in rows:
+            print(f"  {sym:5} {float(lean):+.2f}  {(reason or '')[:100]}")
 
 
 def main() -> None:

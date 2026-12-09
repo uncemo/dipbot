@@ -165,6 +165,28 @@ def last_bias_today(day: date):
         return None
 
 
+def last_news_leans_today(day: date) -> tuple[dict, datetime] | None:
+    """{symbol: (lean, reason)} from today's latest news-lean reading plus its time, or None."""
+    if not enabled():
+        return None
+    conn = _connect()
+    if conn is None:
+        return None
+    try:
+        with conn.cursor() as cur:
+            cur.execute("select max(ts) from events where day=%s and kind='news_lean'", (day,))
+            row = cur.fetchone()
+            if not row or row[0] is None:
+                return None
+            at = row[0]
+            cur.execute("select symbol, name_bias, reason from events where day=%s and kind='news_lean' and ts=%s "
+                        "and symbol is not null", (day, at))
+            return {r[0]: (float(r[1] or 0), r[2] or "") for r in cur.fetchall()}, at
+    except Exception as e:
+        log.warning(f"journal read failed ({e})")
+        return None
+
+
 # ---------- end of day: real fills from Alpaca ----------
 
 def round_trips(filled_orders) -> list[dict]:

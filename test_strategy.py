@@ -81,6 +81,17 @@ def test_earnings_blackout_days():
     assert date(2026, 10, 14) not in days and date(2026, 10, 17) not in days
 
 
+def test_news_lean():
+    from strategy import news_lean
+    assert news_lean(0.0) == (1.0, 1.0)
+    assert news_lean(0.5) == (1.5, 0.5)
+    assert news_lean(-0.5) == (0.5, 1.5)
+    assert news_lean(1.0, cap=0.5) == (1.5, 0.5)        # clamped
+    assert news_lean(-2.0, cap=0.5) == (0.5, 1.5)
+    long_mult, short_mult = news_lean(0.4, cap=0.5)
+    assert abs(long_mult - 1.4) < 1e-9 and abs(short_mult - 0.6) < 1e-9
+
+
 def test_news_keywords():
     assert keyword_hit(["Nvidia hit with antitrust lawsuit"], config.NEGATIVE_KEYWORDS)
     assert keyword_hit(["Nvidia unveils new chip"], config.NEGATIVE_KEYWORDS) is None
@@ -263,6 +274,7 @@ if __name__ == "__main__":
     test_exit_long_and_short()
     test_market_relative()
     test_earnings_blackout_days()
+    test_news_lean()
     test_news_keywords()
     test_risk_limits()
     test_trading_day_windows()

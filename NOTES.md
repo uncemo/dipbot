@@ -117,6 +117,27 @@ part.
 - Watchlist: CRM and NOW dropped after both lost as shorts on the 15th; ASML,
   QCOM, INTC, MRVL added. RISK set to 2 for the long paper run.
 
+### 9 Dec 2026
+
+- Repo made public after a secrets audit (nothing sensitive was ever
+  committed; `.env` and `trades.log` are ignored). Notes rewritten as this log.
+- New paper account: $1M equity, 2x margin (the old one had 4x). With 2x, RISK
+  4 is the last level whose full ladders fit; higher levels run out of buying
+  power before names, which the per-slice buying-power check handles.
+- Watchlist reshuffled: Anthropic (ANT, listed 19 Nov, ~6% average daily move,
+  step 4) and SpaceX (SPCX, ~3%, step 3) in; CoreWeave, ASML, Oracle,
+  Qualcomm, Shopify, Snowflake out. 18 names.
+- News lean (`news_lean.py`): until now Claude only vetoed. On the bias-meter
+  schedule it now also reads each name's own headlines and returns a lean per
+  name, capped +/-0.5, applied as long x(1+lean), short x(1-lean) on top of the
+  market bias and the watchlist tilt. One Claude call per reading for the whole
+  list. Journaled as kind='news_lean', restored after a restart, shown by
+  `report.py`.
+- Found while testing it: the Anthropic key in use was being rejected (401), so
+  the veto had been running on keywords only and the bias meter on its
+  fallback. The bot now checks the key at startup and logs an ERROR if it is
+  dead, instead of one warning per failed call.
+
 ## Going live, if ever
 
 - Prop-firm funded accounts that allow bots are almost all futures or FX, and
