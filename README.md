@@ -12,6 +12,15 @@ stocks and fades moves that look like overreactions, scaling in as they deepen:
 No algorithms, no indicators. The judgement is in the watchlist; the bot just
 does the mechanical part without panicking.
 
+## Status
+
+Paper money only, and deliberately so: `paper=True` is hardcoded. It has run
+unattended on Railway against an Alpaca paper account since October 2026, with
+every decision journaled in Postgres. The first weeks were a wash (58 round
+trips, 60% winners, net slightly negative), which is exactly what the journal is
+for: the exit-reason breakdown in `report.py all` shows where the money goes.
+Treat it as a working platform for testing the idea, not a proven strategy.
+
 ## Layout
 
 | file | what it is |
@@ -81,12 +90,13 @@ average entry sits 4% below the close, the target is +1.2% on the whole
 position. Shorts are the mirror image on the way up.
 
 Risk limits (`config.py`, each `None` to switch off): `MAX_DAILY_LOSS_PCT`
-stops new entries once the day is down that much, open P&L included (1% by
-default), and with `DAILY_LOSS_FLATTEN` closes everything open at that moment; `MAX_POSITION_LOSS_PCT` closes any position down that
-much on its own P&L, regardless of the ladder; `MAX_GROSS_EXPOSURE_PCT` and
+(set by `RISK`) stops new entries once the day is down that much, open P&L
+included, and with `DAILY_LOSS_FLATTEN` closes everything open at that moment;
+`MAX_POSITION_LOSS_PCT` (3%) closes any position down that much on its own
+P&L, regardless of the ladder; `MAX_GROSS_EXPOSURE_PCT` and
 `MAX_NET_EXPOSURE_PCT` cap total and long-minus-short exposure as a share of
 equity; `STALE_POSITION_MINUTES` closes a position still at one slice after
-that long. Only the daily limit is on by default.
+that long. The daily and per-position limits are on by default.
 
 Biases: each name in `watchlist.py` can tilt its budget per side, by hand:
 `n(2.0, short=0.5)` shorts META at half size, `n(3.0, short=0)` never
@@ -113,9 +123,12 @@ python main.py                                       # loop, paper orders
 
 Get the keys at app.alpaca.markets: flip the toggle to **Paper**, then
 "API Keys" on the right. The code hardcodes `paper=True`, so live keys would be
-rejected anyway.
+rejected anyway. `ANTHROPIC_API_KEY` (an `sk-ant-api03-...` key from
+console.anthropic.com) is optional: without it the news filter runs on keywords
+only, the bias meter keeps the manual `BIAS` and the news leans stay 0. The bot
+tests the key at startup and logs an ERROR if it is rejected.
 
-Everything the bot does goes to the console and to `trades.log`.
+Everything the bot does goes to the console (and to `trades.log` locally).
 
 ## How a day looks
 
@@ -172,12 +185,12 @@ gh repo create dipbot --source=. --push              # or create it on github.co
    and `ANTHROPIC_API_KEY`.
 3. **Settings**: this is a worker, not a web app, so there is no port to expose.
    If Railway offers to generate a domain, skip it.
-4. Deploy. Watch **Logs**; you should see "Started. Watching 20 names".
+4. Deploy. Watch **Logs**; you should see "Started. 18 names, 7 ladder levels, ...".
 
 Every push to `main` redeploys. The process restarts on deploy but reads
 positions and today's fills back from Alpaca on startup, so nothing is lost.
 Railway's filesystem is wiped on each deploy, so `trades.log` does not
-survive there: use Railway's log viewer or Alpaca's order history for results.
+survive there: the Postgres journal and `report.py` are the record.
 
 Cost: a worker that mostly sleeps lands around $1 to $3 a month.
 
@@ -193,7 +206,7 @@ Sensible first experiments:
   change either.
 - `TAKE_PROFIT_FRACTION` vs `STOP_STEPS_BEYOND_LADDER`: the stop is wide by
   design (a full ladder plus a step), so the wins need to be frequent. Watch
-  the win rate in `trades.log` before touching either.
+  the win rate in `report.py all` before touching either.
 - `SHORTS_ENABLED`: turn off if the short side keeps losing; spikes on no news
   in AI names can keep going longer than dips do.
 - Keyword lists: add whatever you see slipping through in the logs.
@@ -201,15 +214,18 @@ Sensible first experiments:
 - `EARNINGS_MANUAL` in `config.py` if Yahoo has a date wrong; the log prints
   the next report dates at startup so you can check them.
 
-The Claude news check (`USE_CLAUDE_FOR_NEWS`) needs `ANTHROPIC_API_KEY`. It
-runs only when the keywords find nothing, once per name per day, so it costs a
-few cents a day. Every verdict is logged as `Claude on SYM: YES: ... / NO`, so
-you can judge it from the logs and switch it off if it blocks good trades.
+Claude is used in three places, all optional and all needing
+`ANTHROPIC_API_KEY`: the news veto (`USE_CLAUDE_FOR_NEWS`, once per name per
+day when the keywords find nothing, logged as `Claude on SYM: YES: ... / NO`),
+the bias meter (`BIAS_METER`, three calls a day) and the news lean
+(`NEWS_LEAN`, three calls a day for the whole list). Together that is well
+under a dollar a day. Every verdict is logged and journaled, so judge each one
+from the record and switch it off if it costs more than it saves.
 
 ## Going live later
 
 The code only needs `paper=False` in `broker.py` and live keys. Before that:
-track at least a couple of months of paper results in `trades.log`, and know
+track at least a couple of months of paper results in the journal, and know
 the account rules: shorting needs a margin account, and under $25k in a US
 margin account you get 3 day trades per 5 business days (pattern day trader
 rule). Prop firm funded accounts mostly cover futures and forex, not US stocks,
