@@ -10,7 +10,7 @@ fits each stock.
     "TICKER": n(step_pct, long=1.0, short=1.0)
 
     AAPL n(1.5) -> buys at -1.5%, -2.25%, -3%, ... -6%;  stop -7.5%
-    CRWV n(4.0) -> buys at -4%,   -6%,    -8%, ... -16%; stop -20%
+    NBIS n(4.0) -> buys at -4%,   -6%,    -8%, ... -16%; stop -20%
 
 The biases scale the per-name budget for each side, by hand:
 
@@ -51,18 +51,15 @@ WATCHLIST: dict[str, Name] = {
     "TSM": n(2.0),
     "ARM": n(3.0),
     "MU": n(2.5),
-    "ASML": n(2.0),   # US ADR
-    "QCOM": n(2.0),
     "INTC": n(2.5),
     "MRVL": n(3.0),
     # software / cloud
-    "ORCL": n(2.0),
-    "PLTR": n(3.0),
     "SNOW": n(3.0),
     "SHOP": n(2.5),
     # AI infra: wild
     "NBIS": n(4.0),   # Nebius
-    "CRWV": n(4.0),   # CoreWeave
+    "ANT": n(4.0),    # Anthropic, listed Nov 2026: ~6% average daily move so far
+    "SPCX": n(3.0),   # SpaceX, listed 2026: ~3% average daily move
 }
 
 # How headlines name each company. The keyword news filter only counts a
@@ -72,9 +69,9 @@ ALIASES: dict[str, list[str]] = {
     "AAPL": ["Apple"], "MSFT": ["Microsoft"], "GOOGL": ["Google", "Alphabet"], "AMZN": ["Amazon"],
     "META": ["Meta", "Facebook"], "NVDA": ["Nvidia"], "TSLA": ["Tesla"],
     "AMD": ["AMD", "Advanced Micro"], "AVGO": ["Broadcom"], "TSM": ["TSMC", "Taiwan Semi"], "ARM": ["Arm Holdings", "Arm"],
-    "MU": ["Micron"], "ASML": ["ASML"], "QCOM": ["Qualcomm"], "INTC": ["Intel"], "MRVL": ["Marvell"],
-    "ORCL": ["Oracle"], "PLTR": ["Palantir"],
-    "SNOW": ["Snowflake"], "SHOP": ["Shopify"], "NBIS": ["Nebius"], "CRWV": ["CoreWeave"],
+    "MU": ["Micron"], "INTC": ["Intel"], "MRVL": ["Marvell"],
+    "SNOW": ["Snowflake"], "SHOP": ["Shopify"], "NBIS": ["Nebius"],
+    "ANT": ["Anthropic"], "SPCX": ["SpaceX", "Space Exploration"],
 }
 
 for _sym, _n in WATCHLIST.items():
